@@ -34,39 +34,76 @@ run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
   orig_dir <- getwd()
   
   #Set working directory on exit
-  on.exit(expr = setwd(orig_dir),
-          add = TRUE)
-  
-  #Change \\ to /
-  dll_path <- chartr("\\", "/", dll_path)
-  keyfile <- chartr("\\", "/", keyfile)
+  on.exit({
+    try(setwd(orig_dir), silent = TRUE)
+  }, add = TRUE)
   
   #Check for existence of dll_path
-  if (!(file.exists(dll_path))){
+  if (!(dir.exists(dll_path))){
     stop(paste("dll_path not found. Make sure directory path is spelled",
-               "correctly."))
+               "correctly."), call. = FALSE)
   }
   
   #Check for existence of keyfile
-  if (!(file.exists(keyfile))){
-    stop(paste("keyfile not found. Make sure directory path and file name are",
-               "spelled correctly."))
+  if (!file.exists(keyfile) || dir.exists(keyfile)) {
+    stop("keyfile must be an existing FVS keyword file.", call. = FALSE)
   }
   
   #Check file extension
-  if (tools::file_ext(keyfile) != "key"){
-    stop(paste("Invalid file extension specified in keyfile argument."))
+  if (tolower(tools::file_ext(keyfile)) != "key"){
+    stop(paste("Invalid file extension specified in keyfile argument."),
+         call. = FALSE)
   }
   
-  #Build DLL name
-  var_code <- paste0("FVS", sub("^fvs", "", tolower(var_code)))
+  #Normalize paths so setwd does not cause problems with relative paths later
+  dll_path <- normalizePath(dll_path, winslash = "/", mustWork = TRUE)
+  keyfile <- normalizePath(keyfile, winslash = "/", mustWork = TRUE)
   
-  # Extract keyword directory and filename
+  #Check var_code and build variant dll name
+  if (length(var_code) != 1L || is.na(var_code)) {
+    stop("var_code must be a single non-missing value.", call. = FALSE)
+  }
+  
+  var_code <- tolower(trimws(as.character(var_code)))
+  var_code <- sub("^fvs", "", var_code)
+  
+  if (!nzchar(var_code)) {
+    stop("var_code must contain an FVS variant code.", call. = FALSE)
+  }
+  
+  var_code <- paste0("FVS", var_code)
+  
+  # Extract keyword directory and filename, then build cmdline
   keydir <- dirname(keyfile)
-  keyfile_ <- basename(keyfile)
+  keyfile_name <- basename(keyfile)
+  cmdline <- paste0("--keywordfile=", keyfile_name)
+
+  #Stop if spaces exist in keyfile
+  if (grepl("[[:space:]]", keyfile_name)) {
+    stop(
+      "The keyword filename must not contain spaces.",
+      call. = FALSE
+    )
+  }
+  
+  #Stop if input command line is too long or NA.
+  len_cmdline <- nchar(cmdline, type = "bytes")
+  if (is.na(len_cmdline) || len_cmdline > 255L){
+    stop(
+      "The FVS command line exceeds the 255 byte limit.",
+      "Use a shorter keyword filename.",
+      call. = FALSE
+    )
+  }
   
   #Remove any leftover FVS DLL before loading variant
   unload_fvs()
+  
+  on.exit(
+    try(unload_fvs(), silent = TRUE),
+    add = TRUE,
+    after = FALSE
+  )
   
   #Set working directory for the simulation
   setwd(keydir)
@@ -81,18 +118,25 @@ run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
   
   #Load variant dll and specify directory path to dll in bin folder
   rFVS::fvsLoad(var_code, bin = dll_path)
-  on.exit(expr = unload_fvs(), add = TRUE, after = FALSE)
   
   #Set keyword file to command line
-  cmd_out <- rFVS::fvsSetCmdLine(paste0("--keywordfile=", keyfile_))
-  if (is.list(cmd_out) && length(cmd_out) >= 3L && cmd_out[[3L]] != 0L) {
-    stop(paste("fvsSetCmdLine failed with return code:", cmd_out[[3L]]))
+  cmd <- rFVS::fvsSetCmdLine(cmdline)
+  
+  if (is.null(cmd) || length(cmd) < 3L) {
+    stop("fvsSetCmdLine returned an unexpected result.", call. = FALSE)
   }
   
+  #Get return code
+  retcode <- cmd[[3L]][1L]
+  
+  if (is.na(retcode) || retcode != 0L) {
+    stop("fvsSetCmdLine failed with return code: ", retcode, call. = FALSE)
+  }
+
   #Keep running FVS until a return code other than 0, is returned.
   repeat {
     retcode <- rFVS::fvsRun()
-    if (retcode != 0) break
+    if (retcode != 0L) break
   }
   
   invisible(retcode)
