@@ -130,9 +130,9 @@ get_voleq <- function(spcd,
   }
   n <- length(spcd)
   
-  #Validate and recycle optional location arguments
+  #Validate vector lengths and recycle
   opt_args <- list(regn = regn, forst = forst, dist = dist)
-  opt_lens <- vapply(opt_args, length, integer(1))
+  opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
@@ -148,21 +148,20 @@ get_voleq <- function(spcd,
     list2env(opt_args[to_recycle], envir = environment())
   }
   
-  # Clean/standardize optional location arguments
+  #Clean/standardize optional location arguments
   if (check_opt) {
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     
-    # Zero-pad single-character forest/district codes
+    #Address location codes
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     forst <- trimws(as.character(forst))
     forst[is.na(forst) | forst == ""] <- "01"
     forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
-    
     dist <- trimws(as.character(dist))
     dist[is.na(dist) | dist == ""] <- "01"
     dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
   }
   
-  # Coerce to exact Fortran argument types
+  #Coerce to exact Fortran argument types
   regn  <- as.integer(regn)
   forst <- as.character(forst)
   dist  <- as.character(dist)
@@ -182,17 +181,22 @@ get_voleq <- function(spcd,
   voleq_buf   <- strrep(" ", 10L)
   errflag_buf <- integer(1)
   
+  #Set vector flags
+  v_regn  <- length(regn) > 1L
+  v_forst <- length(forst) > 1L
+  v_dist  <- length(dist) > 1L
+  
   lookup_eq <- function(i) {
-    res <- suppressWarnings(.Fortran(
+    res <- .Fortran(
       "getvoleq_r",
-      regn[i],
-      forst[i],
-      dist[i],
+      if (v_regn) regn[i] else regn,
+      if (v_forst) forst[i] else forst,
+      if (v_dist) dist[i] else dist,
       spcd[i],
       voleq = voleq_buf,
       errflag = errflag_buf,
       PACKAGE = dll_pgm
-    ))
+    )
     
     eq <- trimws(res$voleq)
     if (res$errflag != 0L || eq == "") return(NA_character_)
@@ -206,6 +210,165 @@ get_voleq <- function(spcd,
   out <- rep(NA_character_, n)
   out[valid_idx] <- uniq_eqs[match(keys, keys[uniq_pos])]
   out
+}
+
+################################################################################
+#' Get National Volume and Biomass (NSVB) Equation Numbers
+#'
+#' @name get_vbceq
+#'
+#' @description
+#' Vectorized lookup that constructs 10-character NVEL National Scale Volume
+#' and Biomass (NSVB) equation strings (or regional woodland equations) from
+#' FIA species codes, ecological divisions, stand origin codes, and state FIPS
+#' codes.
+#'
+#' Inputs may be supplied as vectors of equal length `n` or as length-`1`
+#' scalars (which are recycled to length `n`). Records with missing `spcd`
+#' return `NA_character_`.
+#'
+#' @param spcd
+#' Integer vector of FIA species codes. Defaults to `999`.
+#'
+#' @param division
+#' Character vector of ecological division codes. Valid divisions are:
+#' `"120"`, `"130"`, `"210"`, `"220"`, `"230"`, `"240"`, `"250"`, `"260"`,
+#' `"310"`, `"320"`, `"330"`, `"340"`, `"M120"`, `"M130"`, `"M210"`, `"M220"`,
+#' `"M230"`, `"M240"`, `"M260"`, `"M310"`, `"M330"`, `"M340"`.
+#' Unrecognized or missing values are set to `"0000"`. Defaults to `"130"`.
+#'
+#' @param stdorgcd
+#' Integer vector of stand origin codes:
+#' * `0`: Non-plantation
+#' * `1`: Plantation
+#' Invalid or missing values are set to `0`. Defaults to `0`.
+#'
+#' @param statecd
+#' Integer vector of state FIPS codes (refer to Appendix J of the FIADB User
+#' Guide). Defaults to `0`.
+#'
+#' @return
+#' A character vector of 10-character NVEL equation strings of length `n`.
+#'
+#' @export
+################################################################################
+
+get_vbceq <- function(spcd = 999,
+                      division = "130",
+                      stdorgcd = 0,
+                      statecd = 0)
+{ 
+  # Check for NULL or empty inputs
+  if (null_vector(spcd, division, stdorgcd, statecd)) {
+    stop("`spcd`, `division`, `stdorgcd`, and `statecd` must be non-empty vectors.",
+         call. = FALSE)
+  }
+  
+  # Determine output length n and enforce length 1 or n across all inputs
+  args <- list(spcd = spcd, division = division, stdorgcd = stdorgcd, statecd = statecd)
+  arg_lens <- lengths(args)
+  n <- max(arg_lens)
+  
+  bad_lens <- arg_lens != 1L & arg_lens != n
+  if (any(bad_lens)) {
+    stop(
+      "Arguments must have length 1 or match maximum input length (", n, "): ",
+      paste(names(args)[bad_lens], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  to_recycle <- arg_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    args[to_recycle] <- lapply(args[to_recycle], rep_len, length.out = n)
+    list2env(args[to_recycle], envir = environment())
+  }
+  
+  #Coerce types and standardize inputs
+  spcd     <- as.integer(spcd)
+  stdorgcd <- as.integer(stdorgcd)
+  statecd  <- as.integer(statecd)
+  
+  # Set stdorgcd to 0 if not 0 or 1
+  stdorgcd[!stdorgcd %in% c(0L, 1L)] <- 0L
+  
+  #Vector (array) of ecological divisions
+  divs <- c( "120", "130", "210", "220", "230",
+             "240", "250", "260", "310", "320",
+             "330", "340", "M120", "M130", "M210",
+             "M220", "M230", "M240", "M260", "M310",
+             "M330", "M340")
+  
+  #Get divisions
+  division <- trimws(toupper(division))
+  division <- divs[match(division, divs)]
+  division[is.na(division)] <- "0000"
+  division <- gsub(" ", "0", sprintf("%4s", division), fixed = TRUE)
+  
+  #=============================================================================
+  #Vector of woodland species that FVS recognizes
+  #=============================================================================
+  
+  wood_sp <- c(62,  63,  65,  66,  69, 106, 133, 134, 143, 321,
+               322, 475, 803, 810, 814, 843)
+  
+  #Vector of default woodland equations that FVS recognizes
+  wood_def <- c("R03CHO0065", "R03CHO0066", "R03CHO0065", "R03CHO0066", 
+                "R03CHO0065", "R03CHO0106", "400DVEW133", "R03CHO0106",
+                "R03CHO0106", "200DVEW475", "200DVEW814", "200DVEW475",
+                "300DVEW800", "300DVEW800", "200DVEW814", "300DVEW800")
+  
+  #=============================================================================
+  #Start equation selection process
+  #
+  #1) Check if species is a woodland species. If it is not a woodland species, 
+  #   build NVB equation string using DIVISION, SPCD, and STDORGCD.
+  #
+  #2) If species is a woodland species, select relevant equation string.
+  #=============================================================================
+  
+  #Initialize output vector
+  voleq <- rep(NA_character_, n)
+  valid <- !is.na(spcd) & spcd > 0L & spcd <= 999L
+  if (!any(valid)) return(voleq)
+  
+  #Check which species are woodland
+  is_wdld <- spcd %in% wood_sp
+  is_non_wdld <- valid & !is_wdld
+  
+  #Build NVB equation for non-woodland species
+  if (any(is_non_wdld)) {
+    eq_nvb <- paste0("NVB",
+                     division[is_non_wdld], 
+                     sprintf("%03d", spcd[is_non_wdld]))
+    
+    #Append 'P' for planted slash/loblolly pine (111, 131) in divisions 0230 or 
+    #0000
+    add_p <- spcd[is_non_wdld] %in% c(111L, 131L) & 
+      division[is_non_wdld] %in% c("0230", "0000") & 
+      stdorgcd[is_non_wdld] == 1L
+    
+    eq_nvb[add_p] <- paste0(eq_nvb[add_p], "P")
+    voleq[is_non_wdld] <- eq_nvb
+  }
+  
+  #Select woodland equation and apply state-specific overrides
+  if (any(is_wdld)) {
+    wood_idx <- match(spcd[is_wdld], wood_sp)
+    voleq[is_wdld] <- wood_def[wood_idx]
+    
+    # California, Oregon, and Washington overrides
+    is_ca_or_wa <- is_wdld & statecd %in% c(6L, 41L, 53L)
+    voleq[is_ca_or_wa & spcd %in% c(62L, 65L)] <- "400DVEW065"
+    voleq[is_ca_or_wa & spcd == 66L]           <- "200DVEW066"
+    voleq[is_ca_or_wa & spcd == 322L]          <- "200DVEW475"
+    
+    # Arizona and New Mexico overrides
+    is_az_nm <- is_wdld & statecd %in% c(4L, 35L)
+    voleq[is_az_nm & spcd %in% c(322L, 814L)]  <- "300DVEW800"
+  }
+  
+  voleq
 }
 
 ################################################################################
@@ -385,7 +548,7 @@ calc_nvb <- function(voleq,
                      brkhtd = 0, 
                      cr = 0, 
                      cull = 0, 
-                     decaycd = 0, 
+                     decaycd = 0L, 
                      cullmstop = 0, 
                      ctype = "I", 
                      live = "L", 
@@ -432,7 +595,7 @@ calc_nvb <- function(voleq,
   
   #Check length of all vectors in list and determine if any are not equal
   #to 1 or n
-  opt_lens <- vapply(opt_args, length, integer(1))
+  opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
@@ -442,42 +605,83 @@ calc_nvb <- function(voleq,
     )
   }
   
-  #Recycle arguments as needed
-  to_recycle <- opt_lens == 1L & n > 1L
-  if (any(to_recycle)) {
-    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
-    list2env(opt_args[to_recycle], envir = environment())
-  }
-  
   #Determine trees to be skipped
   skip <- is.na(voleq) | trimws(voleq) == "" | is.na(spcd) | is.na(dbh) | is.na(ht)
   
   #Do checks on arguments with default value
   if(check_opt)
   {
-    #Address missing or invalid values
-    cull[is.na(cull) | cull < 0 | cull > 100] <- 0
-    cullmstop[is.na(cullmstop) | cullmstop < 0 | cullmstop > 100] <- 0
-    decaycd[is.na(decaycd)] <- 3L
-    brkht[is.na(brkht) | brkht == ht] <- 0
-    cr[is.na(cr) | cr < 0 | cr > 100] <- 0
-    stump[is.na(stump)] <- 1
+    #Address location variables
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
+    forst <- trimws(as.character(forst))
+    forst[is.na(forst) | forst == ""] <- "01"
+    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+    dist <- trimws(as.character(dist))
+    dist[is.na(dist) | dist == ""] <- "01"
+    dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
     
-    #Set CTYPE to F (FVS) if invalid
-    ctype <- toupper(ctype)
-    ctype[!ctype %in% c("I", "C", "F")] <- "F"
-    
-    #Fill in merchantable tops when missing. Assume FIA specifications
+    #Address merchantable tops when missing. Assume FIA specifications
     mtops[is.na(mtops) | mtops <= 0] <- 4
     zero_mtopp <- is.na(mtopp) | mtopp <= 0
     if (any(zero_mtopp)) {
-      mtopp[zero_mtopp] <- ifelse(spcd[zero_mtopp] >= 300, 9, 7)
+      mtopp <- ifelse(zero_mtopp, ifelse(spcd >= 300L, 9, 7), mtopp)
     }
     
-    #Catch prod values
-    prod <- toupper(prod)
+    #Address missing or invalid tree-level values
+    ht1prd[is.na(ht1prd) | ht1prd < 0] <- 0
+    ht2prd[is.na(ht2prd) | ht2prd < 0] <- 0
+    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+    stump[is.na(stump) | stump < 0] <- 1
+    fclass[is.na(fclass) | fclass < 0] <- 0
+    dbtbh[is.na(dbtbh) | dbtbh < 0] <- 0
+    btr[is.na(btr) | btr < 0] <- 0
+    cull[is.na(cull) | cull < 0 | cull > 100] <- 0
+    cullmstop[is.na(cullmstop) | cullmstop < 0 | cullmstop > 100] <- 0
+    cr[is.na(cr) | cr < 0 | cr > 100] <- 0
+    brkht[is.na(brkht) | brkht < 0] <- 0
+    brkht <- ifelse(!is.na(ht) & brkht == ht, 0, brkht)
+    brkhtd[is.na(brkhtd) | brkhtd < 0] <- 0
+    
+    #Address live/dead and decay code values
+    live <- trimws(toupper(live))
+    live[!live %in% c("L", "D")] <- "L"
+    decaycd[is.na(decaycd) | !decaycd %in% 0:5] <- 0L
+    
+    #Set CTYPE to F (FVS) if invalid
+    ctype <- trimws(toupper(as.character(ctype)))
+    ctype[!ctype %in% c("I", "C", "F")] <- "F"
+    
+    # Catch prod values
+    prod <- trimws(toupper(as.character(prod)))
+    prod[nchar(prod) == 1L] <- paste0("0", prod[nchar(prod) == 1L])
     prod[!prod %in% c("01", "02", "03")] <- "01"
   }
+  
+  #Setup vector flags. These are used when run_nvb is called to determine if 
+  #vector should be indexed or scalar be used.
+  v_regn      <- length(regn) > 1L
+  v_forst     <- length(forst) > 1L
+  v_dist      <- length(dist) > 1L
+  v_mtopp     <- length(mtopp) > 1L
+  v_mtops     <- length(mtops) > 1L
+  v_ht1prd    <- length(ht1prd) > 1L
+  v_ht2prd    <- length(ht2prd) > 1L
+  v_upsht1    <- length(upsht1) > 1L
+  v_upsd1     <- length(upsd1) > 1L
+  v_stump     <- length(stump) > 1L
+  v_fclass    <- length(fclass) > 1L
+  v_dbtbh     <- length(dbtbh) > 1L
+  v_btr       <- length(btr) > 1L
+  v_brkht     <- length(brkht) > 1L
+  v_brkhtd    <- length(brkhtd) > 1L
+  v_cr        <- length(cr) > 1L
+  v_cull      <- length(cull) > 1L
+  v_decaycd   <- length(decaycd) > 1L
+  v_cullmstop <- length(cullmstop) > 1L
+  v_ctype     <- length(ctype) > 1L
+  v_live      <- length(live) > 1L
+  v_prod      <- length(prod) > 1L
   
   #Set .Fortran types once
   voleq     <- as.character(voleq)
@@ -520,37 +724,43 @@ calc_nvb <- function(voleq,
   drybio_buf    <- double(15) 
   grnbio_buf    <- double(15) 
   
+  #Setup outputs
+  na_out <- if (rtn == 4L) {
+    matrix(NA_real_, nrow = 21L, ncol = 3L)
+  } else if (rtn == 3L) {
+    matrix(NA_real_, nrow = 7L, ncol = 20L)
+  } else if (comp == 0L) {
+    rep(NA_real_, 15L)
+  } else {
+    NA_real_
+  }
+  
   #Call vollibnvb_r 
   run_nvb <- function(i) {
     
-    #What to return when skip is TRUE
-    if (skip[i]) {
-      if (rtn == 4) return(matrix(NA_real_, nrow = 21L, ncol = 3L))
-      if (rtn == 3) return(matrix(NA_real_, nrow = 7L, ncol = 20L))
-      if (comp == 0)  return(rep(NA_real_, 15L))
-      return(NA_real_)
-    }
+    #Return NA value if skip is TRUE
+    if (skip[i]) return(na_out)
     
     #Run vollibnvb_r
-    res <- suppressWarnings(.Fortran(
+    res <- .Fortran(
       "vollibnvb_r",
       voleq[i],
-      regn[i], 
-      forst[i],
-      dist[i],
+      if (v_regn) regn[i] else regn, 
+      if (v_forst) forst[i] else forst,
+      if (v_dist) dist[i] else dist,
       spcd[i],
       dbh[i],
       ht[i],
-      mtopp[i],
-      mtops[i],
-      ht1prd[i], 
-      ht2prd[i], 
-      upsht1[i], 
-      upsd1[i],
-      stump[i],
-      fclass[i],
-      dbtbh[i], 
-      btr[i],
+      if(v_mtopp) mtopp[i] else mtopp,
+      if(v_mtops) mtops[i] else mtops,
+      if(v_ht1prd) ht1prd[i] else ht1prd,
+      if(v_ht2prd) ht2prd[i] else ht2prd,
+      if(v_upsht1) upsht1[i] else upsht1,
+      if(v_upsd1) upsd1[i] else upsd1,
+      if(v_stump) stump[i] else stump,
+      if(v_fclass) fclass[i] else fclass,
+      if(v_dbtbh) dbtbh[i] else dbtbh,
+      if(v_btr) btr[i] else btr,
       vol_buf,
       logvol_buf,
       logdia_buf,
@@ -560,19 +770,19 @@ calc_nvb <- function(voleq,
       nologp_buf,
       nologs_buf,
       errflag_buf,
-      brkht[i],
-      brkhtd[i],
+      if(v_brkht) brkht[i] else brkht,
+      if(v_brkhtd) brkhtd[i] else brkhtd,
       drybio_buf,
       grnbio_buf,
-      cr[i], 
-      cull[i],
-      decaycd[i],
-      cullmstop[i],
-      ctype[i],
-      live[i],
-      prod[i],
+      if(v_cr) cr[i] else cr,
+      if(v_cull) cull[i] else cull,
+      if(v_decaycd) decaycd[i] else decaycd,
+      if(v_cullmstop) cullmstop[i] else cullmstop,
+      if(v_ctype) ctype[i] else ctype,
+      if(v_live) live[i] else live,
+      if(v_prod) prod[i] else prod,
       PACKAGE = dll_pgm
-    ))
+    )
     
     #Determine values to return
     if (rtn == 4) return(matrix(res[[20]], nrow = 21L, ncol = 3L))
@@ -581,9 +791,12 @@ calc_nvb <- function(voleq,
     res[[array_idx]][comp]
   }
   
-  #Return a vector for single-value mode; list for multi-value modes
-  if (rtn %in% c(1L, 2L) && comp != 0) {
-    return(vapply(seq_len(n), run_nvb, numeric(1)))
+  #Return a vector, matrix, or list of vectors depending on rtn and comp
+  if (rtn %in% c(1L, 2L)) {
+    if (comp != 0L) {
+      return(vapply(seq_len(n), run_nvb, numeric(1)))
+    }
+    return(t(vapply(seq_len(n), run_nvb, numeric(15))))
   }
   
   return(lapply(seq_len(n), run_nvb))
@@ -674,9 +887,9 @@ calc_dib <- function(voleq,
   
   n <- length(dbh)
   
-  # Validate and recycle optional arguments
+  #Check lengths of optional arguments
   opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
-  opt_lens <- vapply(opt_args, length, integer(1))
+  opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
@@ -686,23 +899,25 @@ calc_dib <- function(voleq,
     )
   }
   
-  to_recycle <- opt_lens == 1L & n > 1L
-  if (any(to_recycle)) {
-    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
-    list2env(opt_args[to_recycle], envir = environment())
-  }
-  
   #Clean/standardize optional arguments
   if (check_opt) {
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     
+    #Address location values
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     forst <- trimws(as.character(forst))
     forst[is.na(forst) | forst == ""] <- "01"
     forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
     
+    #Address tree-level values
     upsht1[is.na(upsht1) | upsht1 < 0] <- 0
     upsd1[is.na(upsd1) | upsd1 < 0] <- 0
   }
+  
+  #Setup vector flags
+  v_regn <- length(regn) > 1L
+  v_forst <- length(forst) > 1L
+  v_upsht1 <- length(upsht1) > 1L
+  v_upsd1 <- length(upsd1) > 1L
   
   #Set Fortran types once
   voleq  <- as.character(voleq)
@@ -725,20 +940,19 @@ calc_dib <- function(voleq,
   run_calcdib <- function(i) {
     if (skip[i]) return(NA_real_)
     
-    res <- suppressWarnings(.Fortran(
+    res <- .Fortran(
       "calcdib_r",
       voleq[i],
-      regn[i],
-      forst[i],
+      if(v_regn) regn[i] else regn,
+      if(v_forst) forst[i] else forst,
       dbh[i],
       ht[i],
       stemht[i],
       stemdib = stemdib_buf,
       errflag = errflag_buf,
-      upsht1[i],
-      upsd1[i],
-      PACKAGE = dll_pgm
-    ))
+      if(v_upsht1) upsht1[i] else upsht1,
+      if(v_upsd1) upsd1[i] else upsd1,
+      PACKAGE = dll_pgm)
     
     if (res$errflag != 0L) return(NA_real_)
     res$stemdib
@@ -831,9 +1045,9 @@ calc_stemht <- function(voleq,
   
   n <- length(dbh)
   
-  # Validate and recycle optional arguments
+  #Validate vector lengths
   opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
-  opt_lens <- vapply(opt_args, length, integer(1))
+  opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
@@ -843,25 +1057,21 @@ calc_stemht <- function(voleq,
     )
   }
   
-  to_recycle <- opt_lens == 1L & n > 1L
-  if (any(to_recycle)) {
-    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
-    list2env(opt_args[to_recycle], envir = environment())
-  }
-  
   #Validate optional arguments
   if (check_opt) {
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     
+    #Address location values
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
     forst <- trimws(as.character(forst))
     forst[is.na(forst) | forst == ""] <- "01"
     forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
     
+    #Address tree-level values
     upsht1[is.na(upsht1) | upsht1 < 0] <- 0
     upsd1[is.na(upsd1) | upsd1 < 0] <- 0
   }
   
-  # Coerce to exact Fortran types once
+  #Set types
   voleq   <- as.character(voleq)
   regn    <- as.integer(regn)
   forst   <- as.character(forst)
@@ -871,196 +1081,42 @@ calc_stemht <- function(voleq,
   upsht1  <- as.double(upsht1)
   upsd1   <- as.double(upsd1)
   
-  # Identify rows to skip
+  #Identify rows to skip
   skip <- is.na(voleq) | trimws(voleq) == "" | is.na(dbh) | is.na(ht) | is.na(stemdib)
   if (all(skip)) return(rep(NA_real_, n))
   
-  # Pre-allocate output buffers
+  #Setup vector flags
+  v_regn <- length(regn) > 1L
+  v_forst <- length(forst) > 1L
+  v_upsht1 <- length(upsht1) > 1L
+  v_upsd1 <- length(upsd1) > 1L
+  
+  #Pre-allocate output buffers
   stemht_buf  <- double(1)
   errflag_buf <- integer(1)
   
   run_stemht <- function(i) {
     if (skip[i]) return(NA_real_)
     
-    res <- suppressWarnings(.Fortran(
+    res <- .Fortran(
       "ht2topd_r",
       voleq[i],
-      regn[i],
-      forst[i],
+      if(v_regn) regn[i] else regn,
+      if(v_forst) forst[i] else forst,
       dbh[i],
       ht[i],
       stemdib[i],
       stemht = stemht_buf,
       errflag = errflag_buf,
-      upsht1[i],
-      upsd1[i],
-      PACKAGE = dll_pgm
-    ))
+      if(v_upsht1) upsht1[i] else upsht1,
+      if(v_upsd1) upsd1[i] else upsd1,
+      PACKAGE = dll_pgm)
     
     if (res$errflag != 0L) return(NA_real_)
     res$stemht
   }
   
   vapply(seq_len(n), run_stemht, numeric(1))
-}
-
-################################################################################
-#' Get National Volume and Biomass (NSVB) Equation Numbers
-#'
-#' @name get_vbceq
-#'
-#' @description
-#' Vectorized lookup that constructs 10-character NVEL National Scale Volume
-#' and Biomass (NSVB) equation strings (or regional woodland equations) from
-#' FIA species codes, ecological divisions, stand origin codes, and state FIPS
-#' codes.
-#'
-#' Inputs may be supplied as vectors of equal length `n` or as length-`1`
-#' scalars (which are recycled to length `n`). Records with missing `spcd`
-#' return `NA_character_`.
-#'
-#' @param spcd
-#' Integer vector of FIA species codes. Defaults to `999`.
-#'
-#' @param division
-#' Character vector of ecological division codes. Valid divisions are:
-#' `"120"`, `"130"`, `"210"`, `"220"`, `"230"`, `"240"`, `"250"`, `"260"`,
-#' `"310"`, `"320"`, `"330"`, `"340"`, `"M120"`, `"M130"`, `"M210"`, `"M220"`,
-#' `"M230"`, `"M240"`, `"M260"`, `"M310"`, `"M330"`, `"M340"`.
-#' Unrecognized or missing values are set to `"0000"`. Defaults to `"130"`.
-#'
-#' @param stdorgcd
-#' Integer vector of stand origin codes:
-#' * `0`: Non-plantation
-#' * `1`: Plantation
-#' Invalid or missing values are set to `0`. Defaults to `0`.
-#'
-#' @param statecd
-#' Integer vector of state FIPS codes (refer to Appendix J of the FIADB User
-#' Guide). Defaults to `0`.
-#'
-#' @return
-#' A character vector of 10-character NVEL equation strings of length `n`.
-#'
-#' @export
-################################################################################
-
-get_vbceq <- function(spcd = 999,
-                      division = "130",
-                      stdorgcd = 0,
-                      statecd = 0)
-{ 
-  # Check for NULL or empty inputs
-  if (null_vector(spcd, division, stdorgcd, statecd)) {
-    stop("`spcd`, `division`, `stdorgcd`, and `statecd` must be non-empty vectors.",
-         call. = FALSE)
-  }
-  
-  # Determine output length n and enforce length 1 or n across all inputs
-  args <- list(spcd = spcd, division = division, stdorgcd = stdorgcd, statecd = statecd)
-  arg_lens <- vapply(args, length, integer(1))
-  n <- max(arg_lens)
-  
-  bad_lens <- arg_lens != 1L & arg_lens != n
-  if (any(bad_lens)) {
-    stop(
-      "Arguments must have length 1 or match maximum input length (", n, "): ",
-      paste(names(args)[bad_lens], collapse = ", "),
-      call. = FALSE
-    )
-  }
-  
-  to_recycle <- arg_lens == 1L & n > 1L
-  if (any(to_recycle)) {
-    args[to_recycle] <- lapply(args[to_recycle], rep_len, length.out = n)
-    list2env(args[to_recycle], envir = environment())
-  }
-  
-  #Coerce types and standardize inputs
-  spcd     <- as.integer(spcd)
-  stdorgcd <- as.integer(stdorgcd)
-  statecd  <- as.integer(statecd)
-  
-  # Set stdorgcd to 0 if not 0 or 1
-  stdorgcd[!stdorgcd %in% c(0L, 1L)] <- 0L
-  
-  #Vector (array) of ecological divisions
-  divs <- c( "120", "130", "210", "220", "230",
-             "240", "250", "260", "310", "320",
-             "330", "340", "M120", "M130", "M210",
-             "M220", "M230", "M240", "M260", "M310",
-             "M330", "M340")
-  
-  #Get divisions
-  division <- trimws(toupper(division))
-  division <- divs[match(division, divs)]
-  division[is.na(division)] <- "0000"
-  division <- gsub(" ", "0", sprintf("%4s", division), fixed = TRUE)
-  
-  #=============================================================================
-  #Vector of woodland species that FVS recognizes
-  #=============================================================================
-  
-  wood_sp <- c(62,  63,  65,  66,  69, 106, 133, 134, 143, 321,
-               322, 475, 803, 810, 814, 843)
-  
-  #Vector of default woodland equations that FVS recognizes
-  wood_def <- c("R03CHO0065", "R03CHO0066", "R03CHO0065", "R03CHO0066", 
-                "R03CHO0065", "R03CHO0106", "400DVEW133", "R03CHO0106",
-                "R03CHO0106", "200DVEW475", "200DVEW814", "200DVEW475",
-                "300DVEW800", "300DVEW800", "200DVEW814", "300DVEW800")
-  
-  #=============================================================================
-  #Start equation selection process
-  #
-  #1) Check if species is a woodland species. If it is not a woodland species, 
-  #   build NVB equation string using DIVISION, SPCD, and STDORGCD.
-  #
-  #2) If species is a woodland species, select relevant equation string.
-  #=============================================================================
-  
-  #Initialize output vector
-  voleq <- rep(NA_character_, n)
-  valid <- !is.na(spcd)
-  if (!any(valid)) return(voleq)
-  
-  #Check which species are woodland
-  is_wdld <- spcd %in% wood_sp
-  is_non_wdld <- valid & !is_wdld
-  
-  #Build NVB equation for non-woodland species
-  if (any(is_non_wdld)) {
-    eq_nvb <- paste0("NVB",
-                     division[is_non_wdld], 
-                     sprintf("%03d", spcd[is_non_wdld]))
-    
-    #Append 'P' for planted slash/loblolly pine (111, 131) in divisions 0230 or 
-    #0000
-    add_p <- spcd[is_non_wdld] %in% c(111L, 131L) & 
-      division[is_non_wdld] %in% c("0230", "0000") & 
-      stdorgcd[is_non_wdld] == 1L
-    
-    eq_nvb[add_p] <- paste0(eq_nvb[add_p], "P")
-    voleq[is_non_wdld] <- eq_nvb
-  }
-  
-  #Select woodland equation and apply state-specific overrides
-  if (any(is_wdld)) {
-    wood_idx <- match(spcd[is_wdld], wood_sp)
-    voleq[is_wdld] <- wood_def[wood_idx]
-    
-    # California, Oregon, and Washington overrides
-    is_ca_or_wa <- is_wdld & statecd %in% c(6L, 41L, 53L)
-    voleq[is_ca_or_wa & spcd %in% c(62L, 65L)] <- "400DVEW065"
-    voleq[is_ca_or_wa & spcd == 66L]           <- "200DVEW066"
-    voleq[is_ca_or_wa & spcd == 322L]          <- "200DVEW475"
-    
-    # Arizona and New Mexico overrides
-    is_az_nm <- is_wdld & statecd %in% c(4L, 35L)
-    voleq[is_az_nm & spcd %in% c(322L, 814L)]  <- "300DVEW800"
-  }
-  
-  voleq
 }
 
 ################################################################################
