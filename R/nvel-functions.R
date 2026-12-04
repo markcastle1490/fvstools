@@ -1,0 +1,1131 @@
+################################################################################
+#'load_nvel
+#'
+#' @name load_nvel 
+#' @description
+#' This function is used to load the NVEL dll into an R session.
+#
+#' @param nvel_path: 
+#' Character string corresponding to file path of NVEL dll.
+#' e.g.: "C:/FVS_Utility/vollib/vollib.dll"
+#
+#' @return 
+#' Invisibly returns TRUE if the library loads successfully.
+################################################################################
+
+#'@export
+load_nvel <- function(nvel_path = "C:/FVS_Utility/vollib/vollib.dll") {
+  
+  #Check existence of nvel dll
+  if (!file.exists(nvel_path)) {
+    stop("File specified in nvel_path argument not found: ", nvel_path, call. = FALSE)
+  }
+  
+  #Normalize path
+  nvel_path <- normalizePath(nvel_path, winslash = "/", mustWork = TRUE)
+  
+  # Unload existing NVEL DLL if already loaded
+  unload_dll()
+  
+  # Attempt to load the DLL
+  tryCatch(
+    dyn.load(nvel_path),
+    error = function(e) {
+      stop(nvel_path, " was not loaded successfully: ", 
+           conditionMessage(e), call. = FALSE)
+    }
+  )
+  
+  # Store metadata in .GlobalEnv
+  pgm_name <- tools::file_path_sans_ext(basename(nvel_path))
+  assign(
+    ".NVELLOADEDLIBRARY",
+    list(ldf = nvel_path, pgm = pgm_name),
+    envir = .GlobalEnv)
+  
+  invisible(TRUE)
+}
+
+################################################################################
+#' unload_nvel
+#' 
+#' @name unload_nvel 
+#' @description
+#' This function is used to unload a NVEL dll that was loaded by the load_nvel
+#' function.
+#
+#' @return 
+#' Invisibly returns TRUE if a library was unloaded, FALSE otherwise.
+################################################################################
+
+#'@export
+unload_dll <- function() {
+  
+  if (exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
+    loaded <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$ldf
+    rm(".NVELLOADEDLIBRARY", envir = .GlobalEnv)
+    try(dyn.unload(loaded), silent = TRUE)
+    return(invisible(TRUE))
+  }
+  invisible(FALSE)
+}
+
+################################################################################
+#' Get Default NVEL Volume Equation Numbers
+#'
+#' @name get_voleq
+#'
+#' @description
+#' Vectorized wrapper around the NVEL Fortran `getvoleq_r` subroutine to look up
+#' default 10-character NVEL volume equation strings for given USFS region,
+#' forest, district, and FIA species combinations.
+#'
+#' @note
+#' To use this function, the NVEL shared library (`vollib.dll` or `.so`) must
+#' first be loaded into the R session via [load_nvel()].
+#'
+#' @param spcd
+#' Integer vector of FIA species codes.
+#'
+#' @param regn
+#' Integer vector of USFS region codes (`1` to `10`). Must have length `1` or
+#' match the length of `spcd`. Defaults to `1`.
+#'
+#' @param forst
+#' Character vector of two-character forest numbers. Must have length `1` or
+#' match the length of `spcd`. Defaults to `"01"`.
+#'
+#' @param dist
+#' Character vector of two-character district numbers. Must have length `1` or
+#' match the length of `spcd`. Defaults to `"01"`.
+#'
+#' @param check_opt
+#' Logical; if `TRUE` (default), validates and standardizes `regn`, `forst`,
+#' and `dist` (e.g., zero-padding single-digit forest/district codes like `"1"`
+#' to `"01"`).
+#'
+#' @return
+#' A character vector of 10-character NVEL volume equation numbers (e.g.,
+#' `"200FW2W122"`) of the same length as `spcd`. Records with missing inputs or
+#' unrecognized species/location combinations return `NA_character_`.
+#'
+#' @export
+################################################################################
+
+get_voleq <- function(spcd,
+                      regn = 1,
+                      forst = "01",
+                      dist = "01",
+                      check_opt = TRUE) {
+  
+  #Verify NVEL DLL is loaded in .GlobalEnv
+  if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
+    stop("NVEL library is not loaded. Please run `load_nvel()` first.", call. = FALSE)
+  }
+  dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
+  
+  # Check required core argument
+  if (null_vector(spcd)) {
+    stop("`spcd` must be a non-empty vector.", call. = FALSE)
+  }
+  n <- length(spcd)
+  
+  #Validate and recycle optional location arguments
+  opt_args <- list(regn = regn, forst = forst, dist = dist)
+  opt_lens <- vapply(opt_args, length, integer(1))
+  bad_opt <- opt_lens != 1L & opt_lens != n
+  if (any(bad_opt)) {
+    stop(
+      "Optional arguments must have length 1 or match `spcd` length (", n, "): ",
+      paste(names(opt_args)[bad_opt], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  to_recycle <- opt_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
+    list2env(opt_args[to_recycle], envir = environment())
+  }
+  
+  # Clean/standardize optional location arguments
+  if (check_opt) {
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
+    
+    # Zero-pad single-character forest/district codes
+    forst <- trimws(as.character(forst))
+    forst[is.na(forst) | forst == ""] <- "01"
+    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+    
+    dist <- trimws(as.character(dist))
+    dist[is.na(dist) | dist == ""] <- "01"
+    dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
+  }
+  
+  # Coerce to exact Fortran argument types
+  regn  <- as.integer(regn)
+  forst <- as.character(forst)
+  dist  <- as.character(dist)
+  spcd  <- as.integer(spcd)
+  
+  #Identify rows to skip
+  skip <- is.na(spcd) | is.na(regn) | is.na(forst) | is.na(dist)
+  if (all(skip)) return(rep(NA_character_, n))
+  
+  #Identify unique combinations so .Fortran runs once per unique key
+  valid_idx <- which(!skip)
+  keys <- paste(regn[valid_idx], forst[valid_idx], dist[valid_idx], spcd[valid_idx], sep = "\r")
+  uniq_pos <- which(!duplicated(keys))
+  uniq_rows <- valid_idx[uniq_pos]
+  
+  #Pre-allocate 10-char blank string and integer error flag
+  voleq_buf   <- strrep(" ", 10L)
+  errflag_buf <- integer(1)
+  
+  lookup_eq <- function(i) {
+    res <- suppressWarnings(.Fortran(
+      "getvoleq_r",
+      regn[i],
+      forst[i],
+      dist[i],
+      spcd[i],
+      voleq = voleq_buf,
+      errflag = errflag_buf,
+      PACKAGE = dll_pgm
+    ))
+    
+    eq <- trimws(res$voleq)
+    if (res$errflag != 0L || eq == "") return(NA_character_)
+    eq
+  }
+  
+  #Get equations
+  uniq_eqs <- vapply(uniq_rows, lookup_eq, character(1))
+  
+  #Map unique equation strings back to all input rows
+  out <- rep(NA_character_, n)
+  out[valid_idx] <- uniq_eqs[match(keys, keys[uniq_pos])]
+  out
+}
+
+################################################################################
+#' Call NVEL Volume and Biomass Equations
+#'
+#' @name calc_nvb
+#'
+#' @description
+#' Vectorized wrapper around the NVEL Fortran `vollibnvb_r` subroutine to
+#' calculate volume, dry biomass, or log-level dimensions for one or more tree
+#' records based on a set of input attributes.
+#'
+#' Core tree inputs (`voleq`, `spcd`, `dbh`, and `ht`) must be vectors of equal
+#' length `n`. Optional tree and stand attributes may be supplied as length-`n`
+#' vectors or as length-`1` scalars (which are recycled to length `n`). Records
+#' missing any core input return `NA` without invoking the Fortran routine.
+#'
+#' @note
+#' To use this function, the NVEL shared library (`vollib.dll` or `.so`) must
+#' first be loaded into the R session via [load_nvel()].
+#' 
+#' @param voleq
+#' Character vector of NVEL volume equation numbers (e.g., `"NVBM240202"`).
+#'
+#' @param spcd
+#' Integer vector of FIA species codes.
+#'
+#' @param dbh
+#' Numeric vector of tree diameters in inches (DBH or DRC).
+#'
+#' @param ht
+#' Numeric vector of total tree heights in feet.
+#'
+#' @param return_type
+#' Single integer (`1` to `4`) specifying which NVEL output array or matrix to
+#' return:
+#' * `1`: Dry biomass values (from the `DRYBIO` array).
+#' * `2`: Volume values (from the `VOL` array).
+#' * `3`: Log volumes (`7 x 20` matrix per tree).
+#' * `4`: Log diameters (`21 x 3` matrix per tree).
+#'
+#' @param component
+#' Single integer (`0` to `15`) specifying which element to extract from the
+#' `DRYBIO` or `VOL` array when `return_type` is `1` or `2`. Set to `0` to
+#' return all 15 array elements per tree. Ignored when `return_type` is `3` or
+#' `4`.
+#'
+#' @param check_opt
+#' Logical; if `TRUE` (default), validates optional arguments and replaces
+#' missing or out-of-range values with standard FIA/NVEL defaults.
+#'
+#' @param regn
+#' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
+#'
+#' @param forst
+#' Character vector of two-character forest numbers. Defaults to `"01"`.
+#'
+#' @param dist
+#' Character vector of two-character district numbers. Defaults to `"01"`.
+#'
+#' @param mtopp
+#' Numeric vector of minimum top diameters (inches) for the primary product
+#' (outside bark when `ctype = "I"`, inside bark when `ctype = "F"`). When
+#' `<= 0` or `NA` and `check_opt = TRUE`, defaults to `9` for hardwoods and `7`
+#' for softwoods.
+#'
+#' @param mtops
+#' Numeric vector of minimum top diameters (inches) for the secondary product.
+#' When `<= 0` or `NA` and `check_opt = TRUE`, defaults to `4`.
+#'
+#' @param ht1prd
+#' Numeric vector of merchantable heights (feet) to the primary product top
+#' diameter. Defaults to `0`.
+#'
+#' @param ht2prd
+#' Numeric vector of merchantable heights (feet) to the secondary product top
+#' diameter. Defaults to `0`.
+#'
+#' @param upsht1
+#' Numeric vector of upper stem heights (feet) where `upsd1` is measured.
+#' Defaults to `0`.
+#'
+#' @param upsd1
+#' Numeric vector of upper stem diameters (inches) measured at `upsht1`.
+#' Defaults to `0`.
+#'
+#' @param stump
+#' Numeric vector of stump heights in feet. Defaults to `1`.
+#'
+#' @param fclass
+#' Integer vector of Girard's form class (diameter at the top of the first log
+#' as a percentage of DBH), or number of stems for woodland species (`62`, `63`,
+#' `65`, `66`, `69`, `106`, `133`, `134`, `143`, `321`, `322`, `475`, `803`,
+#' `810`, `814`, `843`). Defaults to `0`.
+#'
+#' @param dbtbh
+#' Numeric vector of double bark thickness at breast height in inches. Defaults
+#' to `0`.
+#'
+#' @param btr
+#' Numeric vector of bark thickness ratios (`DBH / DIB` at breast height).
+#' Defaults to `0`.
+#'
+#' @param brkht
+#' Numeric vector of heights to broken top in feet. When equal to `ht` or `NA`
+#' with `check_opt = TRUE`, set to `0`. Defaults to `0`.
+#'
+#' @param brkhtd
+#' Numeric vector of diameters (inches) at broken top height. Defaults to `0`.
+#'
+#' @param cr
+#' Numeric vector of compacted live crown ratios (`0` to `100`). Defaults to `0`.
+#'
+#' @param cull
+#' Numeric vector of percent rotten or missing cull (`0` to `100`). Defaults to
+#' `0`.
+#'
+#' @param decaycd
+#' Integer vector of FIA standing dead decay codes (`1` to `5`). When `NA` and
+#' `check_opt = TRUE`, defaults to `3`. Defaults to `0`.
+#'
+#' @param cullmstop
+#' Numeric vector of percent cull in the missing top (`CULLMSTOP` in
+#' `FIADB.TREE`, `0` to `100`). Defaults to `0`.
+#'
+#' @param ctype
+#' Character vector indicating Cruise Type flag:
+#' * `"I"`: FIA mode (merchantable volume from stump to merchantable height
+#'   without log trim; log volumes are not calculated).
+#' * `"C"`: Cruise mode (returns zero volumes if required fields are missing).
+#' * `"F"`: FVS mode (estimates missing merchantable heights and form class
+#'   variables if required).
+#' Defaults to `"F"`.
+#'
+#' @param live
+#' Character vector indicating tree status (`"L"` = live, `"D"` = dead).
+#' Defaults to `"L"`.
+#'
+#' @param prod
+#' Character vector of product codes (`"01"` = sawtimber, `"02"` = pulpwood,
+#' `"03"` = roundwood/fuelwood). Defaults to `"01"`.
+#'
+#' @return
+#' * When `return_type` is `1` or `2` and `component` is `1`–`15`: a numeric
+#'   vector of length `n`.
+#' * When `return_type` is `1` or `2` and `component = 0`: a list of length `n`,
+#'   each element containing a length-15 numeric vector.
+#' * When `return_type = 3`: a list of length `n`, each element containing a
+#'   `7 x 20` numeric matrix of log volumes.
+#' * When `return_type = 4`: a list of length `n`, each element containing a
+#'   `21 x 3` numeric matrix of log diameters.
+#'
+#' @export
+################################################################################
+
+calc_nvb <- function(voleq, 
+                     spcd, 
+                     dbh, 
+                     ht, 
+                     return_type, 
+                     component, 
+                     check_opt = TRUE,
+                     regn = 1,
+                     forst = "01",
+                     dist = "01", 
+                     mtopp = 0, 
+                     mtops = 0, 
+                     ht1prd = 0, 
+                     ht2prd = 0, 
+                     upsht1 = 0, 
+                     upsd1 = 0,
+                     stump = 1, 
+                     fclass = 0, 
+                     dbtbh = 0, 
+                     btr = 0,
+                     brkht = 0, 
+                     brkhtd = 0, 
+                     cr = 0, 
+                     cull = 0, 
+                     decaycd = 0, 
+                     cullmstop = 0, 
+                     ctype = "I", 
+                     live = "L", 
+                     prod = "01") { 
+  
+  #Verify NVEL DLL is loaded in .GlobalEnv
+  if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
+    stop("NVEL library is not loaded. Please run `load_nvel()` first.", call. = FALSE)
+  }
+  
+  dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
+  
+  #Check required arguments
+  if (null_vector(voleq, spcd, dbh, ht) || unequal_vector(voleq, spcd, dbh, ht)) {
+    stop("`voleq`, `spcd`, `dbh`, and `ht` must be vectors of equal length.",
+         call. = FALSE)
+  }
+  
+  #Do checks on return_type and component
+  if (is.null(return_type) || length(return_type) != 1L || !return_type %in% 1:4) {
+    stop("`return_type` must be a single integer from 1 to 4.", call. = FALSE)
+  }
+  
+  if (is.null(component) || length(component) != 1L || !component %in% 0:15) {
+    stop("`component` must be a single integer from 0 to 15.", call. = FALSE)
+  }
+  
+  #Set rtn, comp, and array_idx
+  rtn  <- as.integer(return_type)
+  comp <- as.integer(component)
+  array_idx <- if (rtn == 1) 29L else 18L
+  
+  #Determine n after checks are done
+  n <- length(spcd)
+  
+  #Get list of arguments
+  opt_args <- list(
+    regn = regn, forst = forst, dist = dist, mtopp = mtopp, 
+    mtops = mtops, ht1prd = ht1prd, ht2prd = ht2prd, upsht1 = upsht1,
+    upsd1 = upsd1, stump = stump, fclass = fclass, dbtbh = dbtbh,
+    btr = btr, brkht = brkht, brkhtd = brkhtd, cr = cr,
+    cull = cull, decaycd = decaycd, cullmstop = cullmstop, ctype = ctype,
+    live = live, prod = prod)
+  
+  #Check length of all vectors in list and determine if any are not equal
+  #to 1 or n
+  opt_lens <- vapply(opt_args, length, integer(1))
+  bad_opt <- opt_lens != 1L & opt_lens != n
+  if (any(bad_opt)) {
+    stop(
+      "Optional arguments must have length 1 or match core input length (", n, "): ",
+      paste(names(opt_args)[bad_opt], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  #Recycle arguments as needed
+  to_recycle <- opt_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
+    list2env(opt_args[to_recycle], envir = environment())
+  }
+  
+  #Determine trees to be skipped
+  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(spcd) | is.na(dbh) | is.na(ht)
+  
+  #Do checks on arguments with default value
+  if(check_opt)
+  {
+    #Address missing or invalid values
+    cull[is.na(cull) | cull < 0 | cull > 100] <- 0
+    cullmstop[is.na(cullmstop) | cullmstop < 0 | cullmstop > 100] <- 0
+    decaycd[is.na(decaycd)] <- 3L
+    brkht[is.na(brkht) | brkht == ht] <- 0
+    cr[is.na(cr) | cr < 0 | cr > 100] <- 0
+    stump[is.na(stump)] <- 1
+    
+    #Set CTYPE to F (FVS) if invalid
+    ctype <- toupper(ctype)
+    ctype[!ctype %in% c("I", "C", "F")] <- "F"
+    
+    #Fill in merchantable tops when missing. Assume FIA specifications
+    mtops[is.na(mtops) | mtops <= 0] <- 4
+    zero_mtopp <- is.na(mtopp) | mtopp <= 0
+    if (any(zero_mtopp)) {
+      mtopp[zero_mtopp] <- ifelse(spcd[zero_mtopp] >= 300, 9, 7)
+    }
+    
+    #Catch prod values
+    prod <- toupper(prod)
+    prod[!prod %in% c("01", "02", "03")] <- "01"
+  }
+  
+  #Set .Fortran types once
+  voleq     <- as.character(voleq)
+  regn      <- as.integer(regn)
+  forst     <- as.character(forst)
+  dist      <- as.character(dist)
+  spcd      <- as.integer(spcd)
+  dbh       <- as.double(dbh)
+  ht        <- as.double(ht)
+  mtopp     <- as.double(mtopp)
+  mtops     <- as.double(mtops)
+  ht1prd    <- as.double(ht1prd)
+  ht2prd    <- as.double(ht2prd)
+  upsht1    <- as.double(upsht1)
+  upsd1     <- as.double(upsd1)
+  stump     <- as.double(stump)
+  fclass    <- as.integer(fclass)
+  dbtbh     <- as.double(dbtbh)
+  btr       <- as.double(btr)
+  brkht     <- as.double(brkht)
+  brkhtd    <- as.double(brkhtd)
+  cr        <- as.double(cr)
+  cull      <- as.double(cull)
+  decaycd   <- as.integer(decaycd)
+  cullmstop <- as.double(cullmstop)
+  ctype     <- as.character(ctype)
+  live      <- as.character(live)
+  prod      <- as.character(prod)
+  
+  #Set other required values prior to vollibnvb_r call 
+  vol_buf    <- double(15)
+  logvol_buf <- matrix(0.0, 7L, 20L)
+  logdia_buf <- matrix(0.0, 21L, 3L)
+  loglen_buf <- double(20)
+  bolht_buf  <- double(21)
+  tlogs_buf   <- integer(1)
+  nologp_buf  <- double(1)
+  nologs_buf  <- double(1)
+  errflag_buf <- integer(1)
+  drybio_buf    <- double(15) 
+  grnbio_buf    <- double(15) 
+  
+  #Call vollibnvb_r 
+  run_nvb <- function(i) {
+    
+    #What to return when skip is TRUE
+    if (skip[i]) {
+      if (rtn == 4) return(matrix(NA_real_, nrow = 21L, ncol = 3L))
+      if (rtn == 3) return(matrix(NA_real_, nrow = 7L, ncol = 20L))
+      if (comp == 0)  return(rep(NA_real_, 15L))
+      return(NA_real_)
+    }
+    
+    #Run vollibnvb_r
+    res <- suppressWarnings(.Fortran(
+      "vollibnvb_r",
+      voleq[i],
+      regn[i], 
+      forst[i],
+      dist[i],
+      spcd[i],
+      dbh[i],
+      ht[i],
+      mtopp[i],
+      mtops[i],
+      ht1prd[i], 
+      ht2prd[i], 
+      upsht1[i], 
+      upsd1[i],
+      stump[i],
+      fclass[i],
+      dbtbh[i], 
+      btr[i],
+      vol_buf,
+      logvol_buf,
+      logdia_buf,
+      loglen_buf,
+      bolht_buf,
+      tlogs_buf,
+      nologp_buf,
+      nologs_buf,
+      errflag_buf,
+      brkht[i],
+      brkhtd[i],
+      drybio_buf,
+      grnbio_buf,
+      cr[i], 
+      cull[i],
+      decaycd[i],
+      cullmstop[i],
+      ctype[i],
+      live[i],
+      prod[i],
+      PACKAGE = dll_pgm
+    ))
+    
+    #Determine values to return
+    if (rtn == 4) return(matrix(res[[20]], nrow = 21L, ncol = 3L))
+    if (rtn == 3) return(matrix(res[[19]], nrow = 7L, ncol = 20L))
+    if (comp == 0)  return(res[[array_idx]])
+    res[[array_idx]][comp]
+  }
+  
+  #Return a vector for single-value mode; list for multi-value modes
+  if (rtn %in% c(1L, 2L) && comp != 0) {
+    return(vapply(seq_len(n), run_nvb, numeric(1)))
+  }
+  
+  return(lapply(seq_len(n), run_nvb))
+}
+
+################################################################################
+#' Calculate Inside Bark Stem Diameter at a Given Height
+#'
+#' @name calc_dib
+#'
+#' @description
+#' Vectorized wrapper around the NVEL Fortran `calcdib_r` subroutine to return
+#' inside bark stem diameter (inches) at a specified height (`stemht`) based on
+#' input tree attributes.
+#'
+#' Core tree inputs (`voleq`, `dbh`, `ht`, and `stemht`) must be vectors of
+#' equal length `n`. Optional tree and stand attributes may be supplied as
+#' length-`n` vectors or as length-`1` scalars (which are recycled to length `n`).
+#' Records missing any core input or returning a non-zero NVEL error flag
+#' return `NA_real_`.
+#'
+#' @note
+#' To use this function, the NVEL shared library (`vollib.dll` or `.so`) must
+#' first be loaded into the R session via [load_nvel()].
+#'
+#' @param voleq
+#' Character vector of NVEL volume equation numbers (e.g., `"NVBM240202"`).
+#'
+#' @param dbh
+#' Numeric vector of tree diameters at breast height in inches.
+#'
+#' @param ht
+#' Numeric vector of total tree heights in feet.
+#'
+#' @param stemht
+#' Numeric vector of heights (feet) along the stem at which to estimate inside
+#' bark diameter.
+#'
+#' @param check_opt
+#' Logical; if `TRUE` (default), validates optional arguments and replaces
+#' missing or out-of-range values with standard NVEL defaults.
+#'
+#' @param regn
+#' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
+#'
+#' @param forst
+#' Character vector of two-character forest numbers. Defaults to `"01"`.
+#'
+#' @param upsht1
+#' Numeric vector of upper stem heights (feet) where `upsd1` was measured. For
+#' Region 8, this is the upper stem reference height defined by the profile
+#' model (`ht0`, `ht4`, `ht7`, `ht9`). For Region 9, this is the height to the
+#' 7.6/9.6-inch top diameter when `ht1prd` is not that height. Leave as `0`
+#' unless specifically required. Defaults to `0`.
+#'
+#' @param upsd1
+#' Numeric vector of upper stem diameters (inches) measured at `upsht1`. Leave
+#' as `0` unless specifically required. Defaults to `0`.
+#'
+#' @return
+#' A numeric vector of inside bark diameters (inches) at `stemht` of length `n`.
+#'
+#' @export
+################################################################################
+
+#'@export
+calc_dib <- function(voleq,
+                     dbh,
+                     ht,
+                     stemht,
+                     check_opt = TRUE,
+                     regn = 1,
+                     forst = "01",
+                     upsht1 = 0,
+                     upsd1 = 0) {
+  
+  # Verify NVEL DLL is loaded in .GlobalEnv
+  if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
+    stop("NVEL library is not loaded. Please run `load_nvel()` first.", call. = FALSE)
+  }
+  dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
+  
+  # Check required core arguments
+  if (null_vector(voleq, dbh, ht, stemht) || unequal_vector(voleq, dbh, ht, stemht)) {
+    stop("`voleq`, `dbh`, `ht`, and `stemht` must be non-empty vectors of equal length.",
+         call. = FALSE)
+  }
+  
+  n <- length(dbh)
+  
+  # Validate and recycle optional arguments
+  opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
+  opt_lens <- vapply(opt_args, length, integer(1))
+  bad_opt <- opt_lens != 1L & opt_lens != n
+  if (any(bad_opt)) {
+    stop(
+      "Optional arguments must have length 1 or match core input length (", n, "): ",
+      paste(names(opt_args)[bad_opt], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  to_recycle <- opt_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
+    list2env(opt_args[to_recycle], envir = environment())
+  }
+  
+  #Clean/standardize optional arguments
+  if (check_opt) {
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
+    
+    forst <- trimws(as.character(forst))
+    forst[is.na(forst) | forst == ""] <- "01"
+    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+    
+    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  }
+  
+  #Set Fortran types once
+  voleq  <- as.character(voleq)
+  regn   <- as.integer(regn)
+  forst  <- as.character(forst)
+  dbh    <- as.double(dbh)
+  ht     <- as.double(ht)
+  stemht <- as.double(stemht)
+  upsht1 <- as.double(upsht1)
+  upsd1  <- as.double(upsd1)
+  
+  #Identify rows to skip
+  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(dbh) | is.na(ht) | is.na(stemht)
+  if (all(skip)) return(rep(NA_real_, n))
+  
+  #Pre-allocate output buffers
+  stemdib_buf <- double(1)
+  errflag_buf <- integer(1)
+  
+  run_calcdib <- function(i) {
+    if (skip[i]) return(NA_real_)
+    
+    res <- suppressWarnings(.Fortran(
+      "calcdib_r",
+      voleq[i],
+      regn[i],
+      forst[i],
+      dbh[i],
+      ht[i],
+      stemht[i],
+      stemdib = stemdib_buf,
+      errflag = errflag_buf,
+      upsht1[i],
+      upsd1[i],
+      PACKAGE = dll_pgm
+    ))
+    
+    if (res$errflag != 0L) return(NA_real_)
+    res$stemdib
+  }
+  
+  vapply(seq_len(n), run_calcdib, numeric(1))
+}
+
+################################################################################
+#' Calculate Stem Height to a Given Inside Bark Diameter
+#'
+#' @name calc_stemht
+#'
+#' @description
+#' Vectorized wrapper around the NVEL Fortran `ht2topd_r` subroutine to return
+#' stem height (feet) corresponding to a target inside bark diameter (`stemdib`)
+#' based on input tree attributes.
+#'
+#' Core tree inputs (`voleq`, `dbh`, `ht`, and `stemdib`) must be vectors of
+#' equal length `n`. Optional tree and stand attributes may be supplied as
+#' length-`n` vectors or as length-`1` scalars (which are recycled to length `n`).
+#' Records missing any core input or returning a non-zero NVEL error flag
+#' return `NA_real_`.
+#'
+#' @note
+#' To use this function, the NVEL shared library (`vollib.dll` or `.so`) must
+#' first be loaded into the R session via [load_nvel()].
+#'
+#' @param voleq
+#' Character vector of NVEL volume equation numbers (e.g., `"NVBM240202"`).
+#'
+#' @param dbh
+#' Numeric vector of tree diameters at breast height in inches.
+#'
+#' @param ht
+#' Numeric vector of total tree heights in feet.
+#'
+#' @param stemdib
+#' Numeric vector of target inside bark top diameters (inches) for which to
+#' calculate stem height.
+#'
+#' @param check_opt
+#' Logical; if `TRUE` (default), validates optional arguments and replaces
+#' missing or out-of-range values with standard NVEL defaults.
+#'
+#' @param regn
+#' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
+#'
+#' @param forst
+#' Character vector of two-character forest numbers. Defaults to `"01"`.
+#'
+#' @param upsht1
+#' Numeric vector of upper stem heights (feet) where `upsd1` was measured. For
+#' Region 8, this is the upper stem reference height defined by the profile
+#' model (`ht0`, `ht4`, `ht7`, `ht9`). For Region 9, this is the height to the
+#' 7.6/9.6-inch top diameter when `ht1prd` is not that height. Leave as `0`
+#' unless specifically required. Defaults to `0`.
+#'
+#' @param upsd1
+#' Numeric vector of upper stem diameters (inches) measured at `upsht1`. Leave
+#' as `0` unless specifically required. Defaults to `0`.
+#'
+#' @return
+#' A numeric vector of stem heights (feet) to `stemdib` of length `n`.
+#'
+#' @export
+################################################################################
+
+calc_stemht <- function(voleq,
+                        dbh,
+                        ht,
+                        stemdib,
+                        check_opt = TRUE,
+                        regn = 1,
+                        forst = "01",
+                        upsht1 = 0,
+                        upsd1 = 0) {
+  
+  # Verify NVEL DLL is loaded in .GlobalEnv
+  if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
+    stop("NVEL library is not loaded. Please run `load_nvel()` first.", call. = FALSE)
+  }
+  dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
+  
+  # Check required core arguments
+  if (null_vector(voleq, dbh, ht, stemdib) || unequal_vector(voleq, dbh, ht, stemdib)) {
+    stop("`voleq`, `dbh`, `ht`, and `stemdib` must be non-empty vectors of equal length.",
+         call. = FALSE)
+  }
+  
+  n <- length(dbh)
+  
+  # Validate and recycle optional arguments
+  opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
+  opt_lens <- vapply(opt_args, length, integer(1))
+  bad_opt <- opt_lens != 1L & opt_lens != n
+  if (any(bad_opt)) {
+    stop(
+      "Optional arguments must have length 1 or match core input length (", n, "): ",
+      paste(names(opt_args)[bad_opt], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  to_recycle <- opt_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
+    list2env(opt_args[to_recycle], envir = environment())
+  }
+  
+  #Validate optional arguments
+  if (check_opt) {
+    regn[is.na(regn) | !regn %in% 1:10] <- 1L
+    
+    forst <- trimws(as.character(forst))
+    forst[is.na(forst) | forst == ""] <- "01"
+    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+    
+    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  }
+  
+  # Coerce to exact Fortran types once
+  voleq   <- as.character(voleq)
+  regn    <- as.integer(regn)
+  forst   <- as.character(forst)
+  dbh     <- as.double(dbh)
+  ht      <- as.double(ht)
+  stemdib <- as.double(stemdib)
+  upsht1  <- as.double(upsht1)
+  upsd1   <- as.double(upsd1)
+  
+  # Identify rows to skip
+  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(dbh) | is.na(ht) | is.na(stemdib)
+  if (all(skip)) return(rep(NA_real_, n))
+  
+  # Pre-allocate output buffers
+  stemht_buf  <- double(1)
+  errflag_buf <- integer(1)
+  
+  run_stemht <- function(i) {
+    if (skip[i]) return(NA_real_)
+    
+    res <- suppressWarnings(.Fortran(
+      "ht2topd_r",
+      voleq[i],
+      regn[i],
+      forst[i],
+      dbh[i],
+      ht[i],
+      stemdib[i],
+      stemht = stemht_buf,
+      errflag = errflag_buf,
+      upsht1[i],
+      upsd1[i],
+      PACKAGE = dll_pgm
+    ))
+    
+    if (res$errflag != 0L) return(NA_real_)
+    res$stemht
+  }
+  
+  vapply(seq_len(n), run_stemht, numeric(1))
+}
+
+################################################################################
+#' Get National Volume and Biomass (NSVB) Equation Numbers
+#'
+#' @name get_vbceq
+#'
+#' @description
+#' Vectorized lookup that constructs 10-character NVEL National Scale Volume
+#' and Biomass (NSVB) equation strings (or regional woodland equations) from
+#' FIA species codes, ecological divisions, stand origin codes, and state FIPS
+#' codes.
+#'
+#' Inputs may be supplied as vectors of equal length `n` or as length-`1`
+#' scalars (which are recycled to length `n`). Records with missing `spcd`
+#' return `NA_character_`.
+#'
+#' @param spcd
+#' Integer vector of FIA species codes. Defaults to `999`.
+#'
+#' @param division
+#' Character vector of ecological division codes. Valid divisions are:
+#' `"120"`, `"130"`, `"210"`, `"220"`, `"230"`, `"240"`, `"250"`, `"260"`,
+#' `"310"`, `"320"`, `"330"`, `"340"`, `"M120"`, `"M130"`, `"M210"`, `"M220"`,
+#' `"M230"`, `"M240"`, `"M260"`, `"M310"`, `"M330"`, `"M340"`.
+#' Unrecognized or missing values are set to `"0000"`. Defaults to `"130"`.
+#'
+#' @param stdorgcd
+#' Integer vector of stand origin codes:
+#' * `0`: Non-plantation
+#' * `1`: Plantation
+#' Invalid or missing values are set to `0`. Defaults to `0`.
+#'
+#' @param statecd
+#' Integer vector of state FIPS codes (refer to Appendix J of the FIADB User
+#' Guide). Defaults to `0`.
+#'
+#' @return
+#' A character vector of 10-character NVEL equation strings of length `n`.
+#'
+#' @export
+################################################################################
+
+get_vbceq <- function(spcd = 999,
+                      division = "130",
+                      stdorgcd = 0,
+                      statecd = 0)
+{ 
+  # Check for NULL or empty inputs
+  if (null_vector(spcd, division, stdorgcd, statecd)) {
+    stop("`spcd`, `division`, `stdorgcd`, and `statecd` must be non-empty vectors.",
+         call. = FALSE)
+  }
+  
+  # Determine output length n and enforce length 1 or n across all inputs
+  args <- list(spcd = spcd, division = division, stdorgcd = stdorgcd, statecd = statecd)
+  arg_lens <- vapply(args, length, integer(1))
+  n <- max(arg_lens)
+  
+  bad_lens <- arg_lens != 1L & arg_lens != n
+  if (any(bad_lens)) {
+    stop(
+      "Arguments must have length 1 or match maximum input length (", n, "): ",
+      paste(names(args)[bad_lens], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  to_recycle <- arg_lens == 1L & n > 1L
+  if (any(to_recycle)) {
+    args[to_recycle] <- lapply(args[to_recycle], rep_len, length.out = n)
+    list2env(args[to_recycle], envir = environment())
+  }
+  
+  #Coerce types and standardize inputs
+  spcd     <- as.integer(spcd)
+  stdorgcd <- as.integer(stdorgcd)
+  statecd  <- as.integer(statecd)
+  
+  # Set stdorgcd to 0 if not 0 or 1
+  stdorgcd[!stdorgcd %in% c(0L, 1L)] <- 0L
+  
+  #Vector (array) of ecological divisions
+  divs <- c( "120", "130", "210", "220", "230",
+             "240", "250", "260", "310", "320",
+             "330", "340", "M120", "M130", "M210",
+             "M220", "M230", "M240", "M260", "M310",
+             "M330", "M340")
+  
+  #Get divisions
+  division <- trimws(toupper(division))
+  division <- divs[match(division, divs)]
+  division[is.na(division)] <- "0000"
+  division <- gsub(" ", "0", sprintf("%4s", division), fixed = TRUE)
+  
+  #=============================================================================
+  #Vector of woodland species that FVS recognizes
+  #=============================================================================
+  
+  wood_sp <- c(62,  63,  65,  66,  69, 106, 133, 134, 143, 321,
+               322, 475, 803, 810, 814, 843)
+  
+  #Vector of default woodland equations that FVS recognizes
+  wood_def <- c("R03CHO0065", "R03CHO0066", "R03CHO0065", "R03CHO0066", 
+                "R03CHO0065", "R03CHO0106", "400DVEW133", "R03CHO0106",
+                "R03CHO0106", "200DVEW475", "200DVEW814", "200DVEW475",
+                "300DVEW800", "300DVEW800", "200DVEW814", "300DVEW800")
+  
+  #=============================================================================
+  #Start equation selection process
+  #
+  #1) Check if species is a woodland species. If it is not a woodland species, 
+  #   build NVB equation string using DIVISION, SPCD, and STDORGCD.
+  #
+  #2) If species is a woodland species, select relevant equation string.
+  #=============================================================================
+  
+  #Initialize output vector
+  voleq <- rep(NA_character_, n)
+  valid <- !is.na(spcd)
+  if (!any(valid)) return(voleq)
+  
+  #Check which species are woodland
+  is_wdld <- spcd %in% wood_sp
+  is_non_wdld <- valid & !is_wdld
+  
+  #Build NVB equation for non-woodland species
+  if (any(is_non_wdld)) {
+    eq_nvb <- paste0("NVB",
+                     division[is_non_wdld], 
+                     sprintf("%03d", spcd[is_non_wdld]))
+    
+    #Append 'P' for planted slash/loblolly pine (111, 131) in divisions 0230 or 
+    #0000
+    add_p <- spcd[is_non_wdld] %in% c(111L, 131L) & 
+      division[is_non_wdld] %in% c("0230", "0000") & 
+      stdorgcd[is_non_wdld] == 1L
+    
+    eq_nvb[add_p] <- paste0(eq_nvb[add_p], "P")
+    voleq[is_non_wdld] <- eq_nvb
+  }
+  
+  #Select woodland equation and apply state-specific overrides
+  if (any(is_wdld)) {
+    wood_idx <- match(spcd[is_wdld], wood_sp)
+    voleq[is_wdld] <- wood_def[wood_idx]
+    
+    # California, Oregon, and Washington overrides
+    is_ca_or_wa <- is_wdld & statecd %in% c(6L, 41L, 53L)
+    voleq[is_ca_or_wa & spcd %in% c(62L, 65L)] <- "400DVEW065"
+    voleq[is_ca_or_wa & spcd == 66L]           <- "200DVEW066"
+    voleq[is_ca_or_wa & spcd == 322L]          <- "200DVEW475"
+    
+    # Arizona and New Mexico overrides
+    is_az_nm <- is_wdld & statecd %in% c(4L, 35L)
+    voleq[is_az_nm & spcd %in% c(322L, 814L)]  <- "300DVEW800"
+  }
+  
+  voleq
+}
+
+################################################################################
+#' Extract Ecological Province or Division from Ecological Subsection
+#'
+#' @name get_ecoregion
+#'
+#' @description
+#' Vectorized helper that extracts an ecological province (e.g., `"242"`,
+#' `"M242"`) or ecological division (e.g., `"240"`, `"M240"`) from USFS
+#' ecological subsection codes (`ECOSUBCD`).
+#'
+#' @param ecosubcd
+#' Character vector of ecological subsection codes (e.g., `"M242Ba"` or
+#' `"232Ad"`). Missing, blank, or malformed codes return `NA_character_`.
+#' Defaults to `""`.
+#'
+#' @param type
+#' Single integer indicating whether to return an ecological province or
+#' division:
+#' * `0`: Ecological province
+#' * `1`: Ecological division
+#' Invalid or missing values default to `1`. Defaults to `1`.
+#'
+#' @return
+#' A character vector of ecological division or province codes of the same
+#' length as `ecosubcd`.
+#'
+#' @export
+################################################################################
+
+get_ecoregion <- function(ecosubcd = "",
+                          type = 1) {
+  
+  #Check for NULL or empty input
+  if (null_vector(ecosubcd)) {
+    stop("`ecosubcd` must be a non-empty character vector.", call. = FALSE)
+  }
+  
+  #Validate type argument
+  if (is.null(type) || length(type) != 1L || !type %in% 0:1) {
+    type <- 1L
+  }
+  type <- as.integer(type)
+  
+  #Initialize output
+  n <- length(ecosubcd)
+  out <- rep(NA_character_, n)
+  
+  #Standardize case and whitespace of ecosub
+  ecosubcd_clean <- trimws(toupper(ecosubcd))
+  is_m <- startsWith(ecosubcd_clean, "M")
+  req_len <- ifelse(is_m, 4L, 3L)
+  
+  valid <- !is.na(ecosubcd_clean) & nchar(ecosubcd_clean) >= req_len
+  if (!any(valid)) return(out)
+  
+  #Extract province (first 4 chars if starting with 'M', otherwise first 3)
+  eco <- substr(ecosubcd_clean[valid], 1L, req_len[valid])
+  
+  #Replace trailing digit with '0' if returning ecological division (type == 1)
+  if (type == 1L) {
+    eco <- paste0(substr(eco, 1L, nchar(eco) - 1L), "0")
+  }
+  
+  out[valid] <- eco
+  out
+}
