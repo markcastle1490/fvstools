@@ -29,7 +29,7 @@ Guide). Defaults to \code{0}.}
 A character vector of 10-character NVEL equation strings of length \code{n}.
 }
 \description{
-Vectorized lookup that constructs 10-character NVEL National Scale Volume
+Vectorized lookup that constructs 10-11 character NVEL National Scale Volume
 and Biomass (NSVB) equation strings (or regional woodland equations) from
 FIA species codes, ecological divisions, stand origin codes, and state FIPS
 codes.

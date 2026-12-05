@@ -87,3 +87,58 @@ unequal_vector <- function(...) {
 na_vector <- function(...) {
   any(vapply(list(...), anyNA, logical(1)))
 }
+
+################################################################################
+#' Check if all input vectors match an expected type
+#' 
+#' @param ... 
+#' A set of vectors to be evaluated.
+#'
+#' @param type 
+#' Expected type of input vectors: `"numeric"`, `"character"`, `"logical"`,
+#' `"double"`, or `"integer"`.
+#' 
+#' @param allow_na 
+#' Logical. If `TRUE` (default), atomic vectors containing only `NA` (which 
+#' default to logical in R) return `TRUE`.
+#'   
+#' @return 
+#' A single logical value (`TRUE` if all vectors match `type`, `FALSE`
+#' otherwise).
+#'   
+#' @noRd
+################################################################################
+
+valid_type <- function(...,
+                       type = c("numeric", 
+                                "character",
+                                "logical",
+                                "double",
+                                "integer"),
+                       allow_na = TRUE) {
+  
+  #Check type argument
+  type <- match.arg(type)
+  dots <- list(...)
+  
+  #Return if no vectors were entered
+  if (length(dots) == 0L) return(FALSE)
+  
+  #Determine what type of vector to check
+  checker <- switch(
+    type,
+    numeric   = is.numeric,
+    character = is.character,
+    logical   = is.logical,
+    double    = is.double,
+    integer   = is.integer
+  )
+  
+  #Check the vector
+  res <- all(vapply(dots, function(x) {
+    is.atomic(x) && !is.null(x) &&
+      (checker(x) || (allow_na && length(x) > 0L && is.logical(x) && all(is.na(x))))
+  }, logical(1)))
+  
+  return(res)
+}

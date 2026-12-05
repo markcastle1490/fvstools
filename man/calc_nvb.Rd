@@ -11,7 +11,6 @@ calc_nvb(
   ht,
   return_type,
   component,
-  check_opt = TRUE,
   regn = 1,
   forst = "01",
   dist = "01",
@@ -59,9 +58,6 @@ return:
 return all 15 array elements per tree. Ignored when \code{return_type} is \code{3} or
 \code{4}.}
 
-\item{check_opt}{Logical; if \code{TRUE} (default), validates optional arguments and replaces
-missing or out-of-range values with standard FIA/NVEL defaults.}
-
 \item{regn}{Integer vector of USFS region codes (\code{1} to \code{10}). Defaults to \code{1}.}
 
 \item{forst}{Character vector of two-character forest numbers. Defaults to \code{"01"}.}
@@ -70,11 +66,11 @@ missing or out-of-range values with standard FIA/NVEL defaults.}
 
 \item{mtopp}{Numeric vector of minimum top diameters (inches) for the primary product
 (outside bark when \code{ctype = "I"}, inside bark when \code{ctype = "F"}). When
-\verb{<= 0} or \code{NA} and \code{check_opt = TRUE}, defaults to \code{9} for hardwoods and \code{7}
+\verb{<= 0} or \code{NA}, defaults to \code{9} for hardwoods and \code{7}
 for softwoods.}
 
 \item{mtops}{Numeric vector of minimum top diameters (inches) for the secondary product.
-When \verb{<= 0} or \code{NA} and \code{check_opt = TRUE}, defaults to \code{4}.}
+When \verb{<= 0} or \code{NA}, defaults to \code{4}.}
 
 \item{ht1prd}{Numeric vector of merchantable heights (feet) to the primary product top
 diameter. Defaults to \code{0}.}
@@ -101,8 +97,8 @@ to \code{0}.}
 \item{btr}{Numeric vector of bark thickness ratios (\code{DBH / DIB} at breast height).
 Defaults to \code{0}.}
 
-\item{brkht}{Numeric vector of heights to broken top in feet. When equal to \code{ht} or \code{NA}
-with \code{check_opt = TRUE}, set to \code{0}. Defaults to \code{0}.}
+\item{brkht}{Numeric vector of heights to broken top in feet. When equal to \code{ht} or \code{NA},
+set to \code{0}. Defaults to \code{0}.}
 
 \item{brkhtd}{Numeric vector of diameters (inches) at broken top height. Defaults to \code{0}.}
 
@@ -111,8 +107,8 @@ with \code{check_opt = TRUE}, set to \code{0}. Defaults to \code{0}.}
 \item{cull}{Numeric vector of percent rotten or missing cull (\code{0} to \code{100}). Defaults to
 \code{0}.}
 
-\item{decaycd}{Integer vector of FIA standing dead decay codes (\code{1} to \code{5}). When \code{NA} and
-\code{check_opt = TRUE}, defaults to \code{3}. Defaults to \code{0}.}
+\item{decaycd}{Integer vector of FIA standing dead decay codes (\code{1} to \code{5}). When \code{NA},
+defaults to \code{0}. Defaults to \code{0}.}
 
 \item{cullmstop}{Numeric vector of percent cull in the missing top (\code{CULLMSTOP} in
 \code{FIADB.TREE}, \code{0} to \code{100}). Defaults to \code{0}.}

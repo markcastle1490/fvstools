@@ -9,7 +9,6 @@ calc_stemht(
   dbh,
   ht,
   stemdib,
-  check_opt = TRUE,
   regn = 1,
   forst = "01",
   upsht1 = 0,
@@ -26,9 +25,6 @@ calc_stemht(
 \item{stemdib}{Numeric vector of target inside bark top diameters (inches) for which to
 calculate stem height.}
 
-\item{check_opt}{Logical; if \code{TRUE} (default), validates optional arguments and replaces
-missing or out-of-range values with standard NVEL defaults.}
-
 \item{regn}{Integer vector of USFS region codes (\code{1} to \code{10}). Defaults to \code{1}.}
 
 \item{forst}{Character vector of two-character forest numbers. Defaults to \code{"01"}.}
@@ -39,7 +35,7 @@ model (\code{ht0}, \code{ht4}, \code{ht7}, \code{ht9}). For Region 9, this is th
 7.6/9.6-inch top diameter when \code{ht1prd} is not that height. Leave as \code{0}
 unless specifically required. Defaults to \code{0}.}
 
-\item{upsd1}{Numeric vector of upper stem diameters (inches) measured at \code{upsht1}. Leave
+\item{upsd1}{Numeric vector of upper stem diameters (inches) measured at \code{upsd1}. Leave
 as \code{0} unless specifically required. Defaults to \code{0}.}
 }
 \value{

@@ -4,7 +4,7 @@
 \alias{get_voleq}
 \title{Get Default NVEL Volume Equation Numbers}
 \usage{
-get_voleq(spcd, regn = 1, forst = "01", dist = "01", check_opt = TRUE)
+get_voleq(spcd, regn = 1, forst = "01", dist = "01")
 }
 \arguments{
 \item{spcd}{Integer vector of FIA species codes.}
@@ -17,10 +17,6 @@ match the length of \code{spcd}. Defaults to \code{"01"}.}
 
 \item{dist}{Character vector of two-character district numbers. Must have length \code{1} or
 match the length of \code{spcd}. Defaults to \code{"01"}.}
-
-\item{check_opt}{Logical; if \code{TRUE} (default), validates and standardizes \code{regn}, \code{forst},
-and \code{dist} (e.g., zero-padding single-digit forest/district codes like \code{"1"}
-to \code{"01"}).}
 }
 \value{
 A character vector of 10-character NVEL volume equation numbers (e.g.,

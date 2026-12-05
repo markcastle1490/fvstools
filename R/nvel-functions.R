@@ -99,11 +99,6 @@ unload_dll <- function() {
 #' Character vector of two-character district numbers. Must have length `1` or
 #' match the length of `spcd`. Defaults to `"01"`.
 #'
-#' @param check_opt
-#' Logical; if `TRUE` (default), validates and standardizes `regn`, `forst`,
-#' and `dist` (e.g., zero-padding single-digit forest/district codes like `"1"`
-#' to `"01"`).
-#'
 #' @return
 #' A character vector of 10-character NVEL volume equation numbers (e.g.,
 #' `"200FW2W122"`) of the same length as `spcd`. Records with missing inputs or
@@ -115,8 +110,7 @@ unload_dll <- function() {
 get_voleq <- function(spcd,
                       regn = 1,
                       forst = "01",
-                      dist = "01",
-                      check_opt = TRUE) {
+                      dist = "01") {
   
   #Verify NVEL DLL is loaded in .GlobalEnv
   if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
@@ -124,16 +118,23 @@ get_voleq <- function(spcd,
   }
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
-  # Check required core argument
+  #Check required core argument
   if (null_vector(spcd)) {
     stop("`spcd` must be a non-empty vector.", call. = FALSE)
   }
+  
+  #Check type of core argument
+  if (!valid_type(spcd, type = "numeric")) {
+    stop("`spcd` must be of type numeric or integer.", call. = FALSE)
+  }
+  
   n <- length(spcd)
   
-  #Validate vector lengths and recycle
-  opt_args <- list(regn = regn, forst = forst, dist = dist)
+  #Validate vector lengths
+  opt_chr  <- list(forst = forst, dist = dist)
+  opt_args <- c(list(regn = regn), opt_chr)
   opt_lens <- lengths(opt_args)
-  bad_opt <- opt_lens != 1L & opt_lens != n
+  bad_opt  <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
       "Optional arguments must have length 1 or match `spcd` length (", n, "): ",
@@ -142,26 +143,31 @@ get_voleq <- function(spcd,
     )
   }
   
-  to_recycle <- opt_lens == 1L & n > 1L
-  if (any(to_recycle)) {
-    opt_args[to_recycle] <- lapply(opt_args[to_recycle], rep_len, length.out = n)
-    list2env(opt_args[to_recycle], envir = environment())
+  #Check type of optional numeric argument
+  if (!valid_type(regn, type = "numeric")) {
+    stop("`regn` must be of type numeric or integer.", call. = FALSE)
   }
   
-  #Clean/standardize optional location arguments
-  if (check_opt) {
-    
-    #Address location codes
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
-    forst <- trimws(as.character(forst))
-    forst[is.na(forst) | forst == ""] <- "01"
-    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
-    dist <- trimws(as.character(dist))
-    dist[is.na(dist) | dist == ""] <- "01"
-    dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
+  #Check type of optional character arguments
+  bad_chr <- !vapply(opt_chr, valid_type, logical(1), type = "character")
+  if (any(bad_chr)) {
+    stop(
+      "Optional character arguments must be character: ",
+      paste(names(opt_chr)[bad_chr], collapse = ", "),
+      call. = FALSE
+    )
   }
   
-  #Coerce to exact Fortran argument types
+  #Validate location codes
+  regn[is.na(regn) | !regn %in% 1:10] <- 1L
+  forst <- trimws(forst)
+  forst[is.na(forst) | forst == ""] <- "01"
+  forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+  dist <- trimws(dist)
+  dist[is.na(dist) | dist == ""] <- "01"
+  dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
+  
+  #Set .Fortran types
   regn  <- as.integer(regn)
   forst <- as.character(forst)
   dist  <- as.character(dist)
@@ -171,9 +177,17 @@ get_voleq <- function(spcd,
   skip <- is.na(spcd) | is.na(regn) | is.na(forst) | is.na(dist)
   if (all(skip)) return(rep(NA_character_, n))
   
+  #Set vector flags
+  v_regn  <- length(regn) > 1L
+  v_forst <- length(forst) > 1L
+  v_dist  <- length(dist) > 1L
+  
   #Identify unique combinations so .Fortran runs once per unique key
   valid_idx <- which(!skip)
-  keys <- paste(regn[valid_idx], forst[valid_idx], dist[valid_idx], spcd[valid_idx], sep = "\r")
+  keys <- paste(if (v_regn) regn[valid_idx] else regn,
+                if (v_forst) forst[valid_idx] else forst,
+                if (v_dist) dist[valid_idx] else dist,
+                spcd[valid_idx], sep = "\r")
   uniq_pos <- which(!duplicated(keys))
   uniq_rows <- valid_idx[uniq_pos]
   
@@ -181,11 +195,7 @@ get_voleq <- function(spcd,
   voleq_buf   <- strrep(" ", 10L)
   errflag_buf <- integer(1)
   
-  #Set vector flags
-  v_regn  <- length(regn) > 1L
-  v_forst <- length(forst) > 1L
-  v_dist  <- length(dist) > 1L
-  
+  #Internal function for looking up NVEL equation
   lookup_eq <- function(i) {
     res <- .Fortran(
       "getvoleq_r",
@@ -218,7 +228,7 @@ get_voleq <- function(spcd,
 #' @name get_vbceq
 #'
 #' @description
-#' Vectorized lookup that constructs 10-character NVEL National Scale Volume
+#' Vectorized lookup that constructs 10-11 character NVEL National Scale Volume
 #' and Biomass (NSVB) equation strings (or regional woodland equations) from
 #' FIA species codes, ecological divisions, stand origin codes, and state FIPS
 #' codes.
@@ -289,10 +299,10 @@ get_vbceq <- function(spcd = 999,
   stdorgcd <- as.integer(stdorgcd)
   statecd  <- as.integer(statecd)
   
-  # Set stdorgcd to 0 if not 0 or 1
+  #Set stdorgcd to 0 if not 0 or 1
   stdorgcd[!stdorgcd %in% c(0L, 1L)] <- 0L
   
-  #Vector (array) of ecological divisions
+  #Vector of ecological divisions
   divs <- c( "120", "130", "210", "220", "230",
              "240", "250", "260", "310", "320",
              "330", "340", "M120", "M130", "M210",
@@ -416,10 +426,6 @@ get_vbceq <- function(spcd = 999,
 #' return all 15 array elements per tree. Ignored when `return_type` is `3` or
 #' `4`.
 #'
-#' @param check_opt
-#' Logical; if `TRUE` (default), validates optional arguments and replaces
-#' missing or out-of-range values with standard FIA/NVEL defaults.
-#'
 #' @param regn
 #' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
 #'
@@ -432,12 +438,12 @@ get_vbceq <- function(spcd = 999,
 #' @param mtopp
 #' Numeric vector of minimum top diameters (inches) for the primary product
 #' (outside bark when `ctype = "I"`, inside bark when `ctype = "F"`). When
-#' `<= 0` or `NA` and `check_opt = TRUE`, defaults to `9` for hardwoods and `7`
+#' `<= 0` or `NA`, defaults to `9` for hardwoods and `7`
 #' for softwoods.
 #'
 #' @param mtops
 #' Numeric vector of minimum top diameters (inches) for the secondary product.
-#' When `<= 0` or `NA` and `check_opt = TRUE`, defaults to `4`.
+#' When `<= 0` or `NA`, defaults to `4`.
 #'
 #' @param ht1prd
 #' Numeric vector of merchantable heights (feet) to the primary product top
@@ -473,8 +479,8 @@ get_vbceq <- function(spcd = 999,
 #' Defaults to `0`.
 #'
 #' @param brkht
-#' Numeric vector of heights to broken top in feet. When equal to `ht` or `NA`
-#' with `check_opt = TRUE`, set to `0`. Defaults to `0`.
+#' Numeric vector of heights to broken top in feet. When equal to `ht` or `NA`,
+#' set to `0`. Defaults to `0`.
 #'
 #' @param brkhtd
 #' Numeric vector of diameters (inches) at broken top height. Defaults to `0`.
@@ -487,8 +493,8 @@ get_vbceq <- function(spcd = 999,
 #' `0`.
 #'
 #' @param decaycd
-#' Integer vector of FIA standing dead decay codes (`1` to `5`). When `NA` and
-#' `check_opt = TRUE`, defaults to `3`. Defaults to `0`.
+#' Integer vector of FIA standing dead decay codes (`1` to `5`). When `NA`,
+#' defaults to `0`. Defaults to `0`.
 #'
 #' @param cullmstop
 #' Numeric vector of percent cull in the missing top (`CULLMSTOP` in
@@ -530,7 +536,6 @@ calc_nvb <- function(voleq,
                      ht, 
                      return_type, 
                      component, 
-                     check_opt = TRUE,
                      regn = 1,
                      forst = "01",
                      dist = "01", 
@@ -561,10 +566,28 @@ calc_nvb <- function(voleq,
   
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
-  #Check required arguments
+  #Check required arguments (length and type)
   if (null_vector(voleq, spcd, dbh, ht) || unequal_vector(voleq, spcd, dbh, ht)) {
     stop("`voleq`, `spcd`, `dbh`, and `ht` must be vectors of equal length.",
          call. = FALSE)
+  }
+  
+  #Get numeric vectors
+  core_num <- list(spcd = spcd, dbh = dbh, ht = ht)
+  
+  #Check type of numeric vectors
+  bad_core <- !vapply(core_num, valid_type, logical(1), type = "numeric")
+  if (any(bad_core)) {
+    stop(
+      "Core arguments must be numeric or integer: ",
+      paste(names(core_num)[bad_core], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  #Check type of voleq
+  if (!valid_type(voleq, type = "character")) {
+    stop("`voleq` must be of type character.", call. = FALSE)
   }
   
   #Do checks on return_type and component
@@ -584,17 +607,20 @@ calc_nvb <- function(voleq,
   #Determine n after checks are done
   n <- length(spcd)
   
-  #Get list of arguments
-  opt_args <- list(
-    regn = regn, forst = forst, dist = dist, mtopp = mtopp, 
-    mtops = mtops, ht1prd = ht1prd, ht2prd = ht2prd, upsht1 = upsht1,
-    upsd1 = upsd1, stump = stump, fclass = fclass, dbtbh = dbtbh,
-    btr = btr, brkht = brkht, brkhtd = brkhtd, cr = cr,
-    cull = cull, decaycd = decaycd, cullmstop = cullmstop, ctype = ctype,
-    live = live, prod = prod)
+  #Get list of arguments by numeric and character types
+  opt_num <- list(
+    regn = regn, mtopp = mtopp, mtops = mtops, ht1prd = ht1prd,
+    ht2prd = ht2prd, upsht1 = upsht1, upsd1 = upsd1, stump = stump,
+    fclass = fclass, dbtbh = dbtbh, btr = btr, brkht = brkht,
+    brkhtd = brkhtd, cr = cr, cull = cull, decaycd = decaycd,
+    cullmstop = cullmstop)
+  
+  opt_chr <- list(
+    forst = forst, dist = dist, ctype = ctype, live = live, prod = prod)
   
   #Check length of all vectors in list and determine if any are not equal
   #to 1 or n
+  opt_args <- c(opt_num, opt_chr)
   opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
@@ -605,61 +631,78 @@ calc_nvb <- function(voleq,
     )
   }
   
-  #Determine trees to be skipped
-  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(spcd) | is.na(dbh) | is.na(ht)
-  
-  #Do checks on arguments with default value
-  if(check_opt)
+  #Check types of optional numeric values
+  bad_num <- !vapply(opt_num, valid_type, logical(1), type = "numeric")
+  if(any(bad_num))
   {
-    #Address location variables
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
-    forst <- trimws(as.character(forst))
-    forst[is.na(forst) | forst == ""] <- "01"
-    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
-    dist <- trimws(as.character(dist))
-    dist[is.na(dist) | dist == ""] <- "01"
-    dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
-    
-    #Address merchantable tops when missing. Assume FIA specifications
-    mtops[is.na(mtops) | mtops <= 0] <- 4
-    zero_mtopp <- is.na(mtopp) | mtopp <= 0
-    if (any(zero_mtopp)) {
-      mtopp <- ifelse(zero_mtopp, ifelse(spcd >= 300L, 9, 7), mtopp)
-    }
-    
-    #Address missing or invalid tree-level values
-    ht1prd[is.na(ht1prd) | ht1prd < 0] <- 0
-    ht2prd[is.na(ht2prd) | ht2prd < 0] <- 0
-    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
-    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
-    stump[is.na(stump) | stump < 0] <- 1
-    fclass[is.na(fclass) | fclass < 0] <- 0
-    dbtbh[is.na(dbtbh) | dbtbh < 0] <- 0
-    btr[is.na(btr) | btr < 0] <- 0
-    cull[is.na(cull) | cull < 0 | cull > 100] <- 0
-    cullmstop[is.na(cullmstop) | cullmstop < 0 | cullmstop > 100] <- 0
-    cr[is.na(cr) | cr < 0 | cr > 100] <- 0
-    brkht[is.na(brkht) | brkht < 0] <- 0
-    brkht <- ifelse(!is.na(ht) & brkht == ht, 0, brkht)
-    brkhtd[is.na(brkhtd) | brkhtd < 0] <- 0
-    
-    #Address live/dead and decay code values
-    live <- trimws(toupper(live))
-    live[!live %in% c("L", "D")] <- "L"
-    decaycd[is.na(decaycd) | !decaycd %in% 0:5] <- 0L
-    
-    #Set CTYPE to F (FVS) if invalid
-    ctype <- trimws(toupper(as.character(ctype)))
-    ctype[!ctype %in% c("I", "C", "F")] <- "F"
-    
-    # Catch prod values
-    prod <- trimws(toupper(as.character(prod)))
-    prod[nchar(prod) == 1L] <- paste0("0", prod[nchar(prod) == 1L])
-    prod[!prod %in% c("01", "02", "03")] <- "01"
+    stop(
+      "Optional numeric arguments must be numeric or integer: ",
+      paste(names(opt_num)[bad_num], collapse = ", "),
+      call. = FALSE
+    )
   }
   
-  #Setup vector flags. These are used when run_nvb is called to determine if 
-  #vector should be indexed or scalar be used.
+  #Check types of optional character values
+  bad_char <- !vapply(opt_chr, valid_type, logical(1), type = "character")
+  if(any(bad_char))
+  {
+    stop(
+      "Optional character arguments must be character: ",
+      paste(names(opt_chr)[bad_char], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  #Determine trees to be skipped
+  skip <- is.na(voleq) | is.na(spcd) | is.na(dbh) | is.na(ht)
+  
+  #Clean location variables
+  regn[is.na(regn) | !regn %in% 1:10] <- 1L
+  forst <- trimws(forst)
+  forst[is.na(forst) | forst == ""] <- "01"
+  forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+  dist <- trimws(dist)
+  dist[is.na(dist) | dist == ""] <- "01"
+  dist[nchar(dist) == 1L] <- paste0("0", dist[nchar(dist) == 1L])
+  
+  #Clean merchantable tops when missing. Assume FIA specifications
+  mtops[is.na(mtops) | mtops <= 0] <- 4
+  zero_mtopp <- is.na(mtopp) | mtopp <= 0
+  if (any(zero_mtopp)) {
+    mtopp <- ifelse(zero_mtopp, ifelse(spcd >= 300L, 9, 7), mtopp)
+  }
+  
+  #Clean missing or invalid tree-level values
+  ht1prd[is.na(ht1prd) | ht1prd < 0] <- 0
+  ht2prd[is.na(ht2prd) | ht2prd < 0] <- 0
+  upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+  upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  stump[is.na(stump) | stump < 0] <- 1
+  fclass[is.na(fclass) | fclass < 0] <- 0
+  dbtbh[is.na(dbtbh) | dbtbh < 0] <- 0
+  btr[is.na(btr) | btr < 0] <- 0
+  cull[is.na(cull) | cull < 0 | cull > 100] <- 0
+  cullmstop[is.na(cullmstop) | cullmstop < 0 | cullmstop > 100] <- 0
+  cr[is.na(cr) | cr < 0 | cr > 100] <- 0
+  brkht[is.na(brkht) | brkht < 0] <- 0
+  brkht <- ifelse(!is.na(ht) & brkht == ht, 0, brkht)
+  brkhtd[is.na(brkhtd) | brkhtd < 0] <- 0
+  
+  #Clean live/dead and decay code values
+  live <- trimws(toupper(live))
+  live[!live %in% c("L", "D")] <- "L"
+  decaycd[is.na(decaycd) | !decaycd %in% 0:5] <- 0L
+  
+  #Set CTYPE to F (FVS) if invalid
+  ctype <- trimws(toupper(as.character(ctype)))
+  ctype[!ctype %in% c("I", "C", "F")] <- "F"
+  
+  #Clean prod values
+  prod <- trimws(toupper(prod))
+  prod[nchar(prod) == 1L] <- paste0("0", prod[nchar(prod) == 1L])
+  prod[!prod %in% c("01", "02", "03")] <- "01"
+  
+  #Setup vector flags.
   v_regn      <- length(regn) > 1L
   v_forst     <- length(forst) > 1L
   v_dist      <- length(dist) > 1L
@@ -683,7 +726,7 @@ calc_nvb <- function(voleq,
   v_live      <- length(live) > 1L
   v_prod      <- length(prod) > 1L
   
-  #Set .Fortran types once
+  #Set .Fortran types
   voleq     <- as.character(voleq)
   regn      <- as.integer(regn)
   forst     <- as.character(forst)
@@ -711,7 +754,7 @@ calc_nvb <- function(voleq,
   live      <- as.character(live)
   prod      <- as.character(prod)
   
-  #Set other required values prior to vollibnvb_r call 
+  #Allocate output buffers
   vol_buf    <- double(15)
   logvol_buf <- matrix(0.0, 7L, 20L)
   logdia_buf <- matrix(0.0, 21L, 3L)
@@ -735,7 +778,7 @@ calc_nvb <- function(voleq,
     NA_real_
   }
   
-  #Call vollibnvb_r 
+  #Function to call vollibnvb_r 
   run_nvb <- function(i) {
     
     #Return NA value if skip is TRUE
@@ -785,8 +828,8 @@ calc_nvb <- function(voleq,
     )
     
     #Determine values to return
-    if (rtn == 4) return(matrix(res[[20]], nrow = 21L, ncol = 3L))
-    if (rtn == 3) return(matrix(res[[19]], nrow = 7L, ncol = 20L))
+    if (rtn == 4) return(res[[20]])
+    if (rtn == 3) return(res[[19]])
     if (comp == 0)  return(res[[array_idx]])
     res[[array_idx]][comp]
   }
@@ -835,10 +878,6 @@ calc_nvb <- function(voleq,
 #' Numeric vector of heights (feet) along the stem at which to estimate inside
 #' bark diameter.
 #'
-#' @param check_opt
-#' Logical; if `TRUE` (default), validates optional arguments and replaces
-#' missing or out-of-range values with standard NVEL defaults.
-#'
 #' @param regn
 #' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
 #'
@@ -867,7 +906,6 @@ calc_dib <- function(voleq,
                      dbh,
                      ht,
                      stemht,
-                     check_opt = TRUE,
                      regn = 1,
                      forst = "01",
                      upsht1 = 0,
@@ -879,18 +917,35 @@ calc_dib <- function(voleq,
   }
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
-  # Check required core arguments
+  # Check required core arguments (length and type)
   if (null_vector(voleq, dbh, ht, stemht) || unequal_vector(voleq, dbh, ht, stemht)) {
     stop("`voleq`, `dbh`, `ht`, and `stemht` must be non-empty vectors of equal length.",
          call. = FALSE)
   }
   
+  #Check numeric arguments
+  core_num <- list(dbh = dbh, ht = ht, stemht = stemht)
+  bad_core <- !vapply(core_num, valid_type, logical(1), type = "numeric")
+  if (any(bad_core)) {
+    stop(
+      "Core arguments must be numeric or integer: ",
+      paste(names(core_num)[bad_core], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  #Check voleq
+  if (!valid_type(voleq, type = "character")) {
+    stop("`voleq` must be of type character.", call. = FALSE)
+  }
+  
   n <- length(dbh)
   
-  #Check lengths of optional arguments
-  opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
+  # Check lengths of optional arguments
+  opt_num  <- list(regn = regn, upsht1 = upsht1, upsd1 = upsd1)
+  opt_args <- c(opt_num, list(forst = forst))
   opt_lens <- lengths(opt_args)
-  bad_opt <- opt_lens != 1L & opt_lens != n
+  bad_opt  <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
     stop(
       "Optional arguments must have length 1 or match core input length (", n, "): ",
@@ -899,19 +954,30 @@ calc_dib <- function(voleq,
     )
   }
   
-  #Clean/standardize optional arguments
-  if (check_opt) {
-    
-    #Address location values
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
-    forst <- trimws(as.character(forst))
-    forst[is.na(forst) | forst == ""] <- "01"
-    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
-    
-    #Address tree-level values
-    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
-    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  #Check type of optional numeric arguments
+  bad_num <- !vapply(opt_num, valid_type, logical(1), type = "numeric")
+  if (any(bad_num)) {
+    stop(
+      "Optional numeric arguments must be numeric or integer: ",
+      paste(names(opt_num)[bad_num], collapse = ", "),
+      call. = FALSE
+    )
   }
+  
+  #Check type of optional character arguments
+  if (!valid_type(forst, type = "character")) {
+    stop("`forst` must be of type character.", call. = FALSE)
+  }
+  
+  #Validate location values
+  regn[is.na(regn) | !regn %in% 1:10] <- 1L
+  forst <- trimws(as.character(forst))
+  forst[is.na(forst) | forst == ""] <- "01"
+  forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+  
+  #Validate tree-level values
+  upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+  upsd1[is.na(upsd1) | upsd1 < 0] <- 0
   
   #Setup vector flags
   v_regn <- length(regn) > 1L
@@ -919,7 +985,7 @@ calc_dib <- function(voleq,
   v_upsht1 <- length(upsht1) > 1L
   v_upsd1 <- length(upsd1) > 1L
   
-  #Set Fortran types once
+  #Set Fortran types
   voleq  <- as.character(voleq)
   regn   <- as.integer(regn)
   forst  <- as.character(forst)
@@ -930,10 +996,10 @@ calc_dib <- function(voleq,
   upsd1  <- as.double(upsd1)
   
   #Identify rows to skip
-  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(dbh) | is.na(ht) | is.na(stemht)
+  skip <- is.na(voleq) | is.na(dbh) | is.na(ht) | is.na(stemht)
   if (all(skip)) return(rep(NA_real_, n))
   
-  #Pre-allocate output buffers
+  #Allocate output buffers
   stemdib_buf <- double(1)
   errflag_buf <- integer(1)
   
@@ -994,10 +1060,6 @@ calc_dib <- function(voleq,
 #' Numeric vector of target inside bark top diameters (inches) for which to
 #' calculate stem height.
 #'
-#' @param check_opt
-#' Logical; if `TRUE` (default), validates optional arguments and replaces
-#' missing or out-of-range values with standard NVEL defaults.
-#'
 #' @param regn
 #' Integer vector of USFS region codes (`1` to `10`). Defaults to `1`.
 #'
@@ -1012,7 +1074,7 @@ calc_dib <- function(voleq,
 #' unless specifically required. Defaults to `0`.
 #'
 #' @param upsd1
-#' Numeric vector of upper stem diameters (inches) measured at `upsht1`. Leave
+#' Numeric vector of upper stem diameters (inches) measured at `upsd1`. Leave
 #' as `0` unless specifically required. Defaults to `0`.
 #'
 #' @return
@@ -1025,28 +1087,44 @@ calc_stemht <- function(voleq,
                         dbh,
                         ht,
                         stemdib,
-                        check_opt = TRUE,
                         regn = 1,
                         forst = "01",
                         upsht1 = 0,
                         upsd1 = 0) {
   
-  # Verify NVEL DLL is loaded in .GlobalEnv
+  #Verify NVEL DLL is loaded in .GlobalEnv
   if (!exists(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)) {
     stop("NVEL library is not loaded. Please run `load_nvel()` first.", call. = FALSE)
   }
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
-  # Check required core arguments
+  #Check required core arguments (length and type)
   if (null_vector(voleq, dbh, ht, stemdib) || unequal_vector(voleq, dbh, ht, stemdib)) {
     stop("`voleq`, `dbh`, `ht`, and `stemdib` must be non-empty vectors of equal length.",
          call. = FALSE)
   }
   
+  #Check numeric arguments
+  core_num <- list(dbh = dbh, ht = ht, stemdib = stemdib)
+  bad_core <- !vapply(core_num, valid_type, logical(1), type = "numeric")
+  if (any(bad_core)) {
+    stop(
+      "Core arguments must be numeric or integer: ",
+      paste(names(core_num)[bad_core], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  #Check voleq
+  if (!valid_type(voleq, type = "character")) {
+    stop("`voleq` must be of type character.", call. = FALSE)
+  }
+  
   n <- length(dbh)
   
-  #Validate vector lengths
-  opt_args <- list(regn = regn, forst = forst, upsht1 = upsht1, upsd1 = upsd1)
+  #Check lengths of optional arguments
+  opt_num  <- list(regn = regn, upsht1 = upsht1, upsd1 = upsd1)
+  opt_args <- c(opt_num, list(forst = forst))
   opt_lens <- lengths(opt_args)
   bad_opt <- opt_lens != 1L & opt_lens != n
   if (any(bad_opt)) {
@@ -1057,21 +1135,32 @@ calc_stemht <- function(voleq,
     )
   }
   
-  #Validate optional arguments
-  if (check_opt) {
-    
-    #Address location values
-    regn[is.na(regn) | !regn %in% 1:10] <- 1L
-    forst <- trimws(as.character(forst))
-    forst[is.na(forst) | forst == ""] <- "01"
-    forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
-    
-    #Address tree-level values
-    upsht1[is.na(upsht1) | upsht1 < 0] <- 0
-    upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  #Check type of optional numeric arguments
+  bad_num <- !vapply(opt_num, valid_type, logical(1), type = "numeric")
+  if (any(bad_num)) {
+    stop(
+      "Optional numeric arguments must be numeric or integer: ",
+      paste(names(opt_num)[bad_num], collapse = ", "),
+      call. = FALSE
+    )
   }
   
-  #Set types
+  #Check type of optional character arguments
+  if (!valid_type(forst, type = "character")) {
+    stop("`forst` must be of type character.", call. = FALSE)
+  }
+  
+  #Clean location values
+  regn[is.na(regn) | !regn %in% 1:10] <- 1L
+  forst <- trimws(as.character(forst))
+  forst[is.na(forst) | forst == ""] <- "01"
+  forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
+  
+  #Clean tree-level values
+  upsht1[is.na(upsht1) | upsht1 < 0] <- 0
+  upsd1[is.na(upsd1) | upsd1 < 0] <- 0
+  
+  #Set Fortran types
   voleq   <- as.character(voleq)
   regn    <- as.integer(regn)
   forst   <- as.character(forst)
@@ -1082,7 +1171,7 @@ calc_stemht <- function(voleq,
   upsd1   <- as.double(upsd1)
   
   #Identify rows to skip
-  skip <- is.na(voleq) | trimws(voleq) == "" | is.na(dbh) | is.na(ht) | is.na(stemdib)
+  skip <- is.na(voleq) | is.na(dbh) | is.na(ht) | is.na(stemdib)
   if (all(skip)) return(rep(NA_real_, n))
   
   #Setup vector flags

@@ -4,17 +4,7 @@
 \alias{calc_dib}
 \title{Calculate Inside Bark Stem Diameter at a Given Height}
 \usage{
-calc_dib(
-  voleq,
-  dbh,
-  ht,
-  stemht,
-  check_opt = TRUE,
-  regn = 1,
-  forst = "01",
-  upsht1 = 0,
-  upsd1 = 0
-)
+calc_dib(voleq, dbh, ht, stemht, regn = 1, forst = "01", upsht1 = 0, upsd1 = 0)
 }
 \arguments{
 \item{voleq}{Character vector of NVEL volume equation numbers (e.g., \code{"NVBM240202"}).}
@@ -25,9 +15,6 @@ calc_dib(
 
 \item{stemht}{Numeric vector of heights (feet) along the stem at which to estimate inside
 bark diameter.}
-
-\item{check_opt}{Logical; if \code{TRUE} (default), validates optional arguments and replaces
-missing or out-of-range values with standard NVEL defaults.}
 
 \item{regn}{Integer vector of USFS region codes (\code{1} to \code{10}). Defaults to \code{1}.}
 
