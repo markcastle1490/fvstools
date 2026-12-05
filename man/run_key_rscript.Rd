@@ -7,7 +7,7 @@
 run_key_rscript(
   script_path = NULL,
   dll_path = "C:/FVS/FVSSoftware/FVSbin",
-  var_code = "ie",
+  variant = "ie",
   keyfile = "C:/FVS/FVS.key",
   verbose = FALSE
 )
@@ -21,7 +21,7 @@ as the keyword file. Defaults to NULL.}
 \item{dll_path}{Character string corresponding to directory where FVS dlls are stored.
 Defaults to "C:/FVS/FVSSoftware/FVSbin".}
 
-\item{var_code}{Two character string corresponding to FVS variant ("IE", "CS", etc.).
+\item{variant}{Two character string corresponding to FVS variant ("IE", "CS", etc.).
 Defaults to "ie".}
 
 \item{keyfile}{Character string corresponding to directory and file name for a single FVS

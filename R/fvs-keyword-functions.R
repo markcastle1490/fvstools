@@ -240,21 +240,21 @@ fvs_keyfile <- function(keyfile,
   
   #INVYEAR string
   u_inv_str <- lapply(u_inv, function(yr) {
-    if (!is.na(yr) && yr >= 0) {
+    if (yr >= 0) {
       paste(fvs_keyword(params = list("INVYEAR", yr), type = 1), collapse = "\n\n")
     } else NULL
   })
   
   #Timing keyword string
-  u_time_str <- if (!is.null(start_year) && !is.null(end_year)) {
-    lapply(u_inv, function(yr) {
+  u_time_str <- lapply(u_inv, function(yr) {
+    if (yr >= 0) {
       paste(time_keys(invyear = yr,
                       start_year = start_year,
                       end_year = end_year,
                       cycle_length = cycle_length,
                       cycle_at = cycle_at), collapse = "\n\n")
-    })
-  } else vector("list", length(u_inv))
+    } else NULL
+  })
   
   #Start loop across batch list
   for(i in 1:length(batch_list))
@@ -268,9 +268,10 @@ fvs_keyfile <- function(keyfile,
     
     else
     {
-      key_name_ <- gsub(pattern = ".key", 
-                        replacement = paste0("_BATCH", i, ".key"),
-                        x = key_name)
+      key_name_ <- paste0(tools::file_path_sans_ext(key_name), 
+                          "_BATCH", 
+                          i,
+                          ".key")
       
       key_path <- file.path(keydir, key_name_)
     }
@@ -283,9 +284,8 @@ fvs_keyfile <- function(keyfile,
       dbout_ <- dbout
       if (create_batch && unique_dbout) {
         db_ext <- tools::file_ext(dbout_)
-        dbout_ <- gsub(pattern = paste0(".", db_ext),
-                       replacement = paste0("_BATCH", i, paste0(".", db_ext)),
-                       x = dbout_)
+        dbout_ <-  paste0(tools::file_path_sans_ext(dbout_),
+                          "_BATCH", i, ".", db_ext)
       }
       paste(dsnout_keys(dbout = dbout_), collapse = "\n\n")
     } else NULL
@@ -298,6 +298,7 @@ fvs_keyfile <- function(keyfile,
         s_key    <- stand_keys[[stand_count]]
         idx      <- inv_map[[stand_count]]
         
+        #Build keyword set for stand
         stand_block <- c(
           paste("STDIDENT", stand_id, "STANDCN", stand_cn, sep = "\n"),
           u_inv_str[[idx]],
@@ -306,9 +307,12 @@ fvs_keyfile <- function(keyfile,
           u_time_str[[idx]],
           delo_str,
           keywords_str,
-          if (!is.na(s_key) && s_key != "") s_key,
+          s_key,
           "PROCESS"
         )
+        
+        #Drop NA or empty strings
+        stand_block <- stand_block[!is.na(stand_block) & nzchar(stand_block)]
         
         writeLines(text = stand_block, con = con, sep = "\n\n")
         stand_count <- stand_count + 1L
@@ -448,36 +452,36 @@ fvs_kcpfile <- function(kcpfile,
 fvs_keyword <- function(params = list(),
                         type = 1)
 {
-  # Return empty string if params is empty
+  #Return empty string if params is empty
   if (length(params) <= 0) return("")
   
-  # Wrap a single parameter set in a list so all inputs are processed uniformly
+  #Wrap a single parameter set in a list so all inputs are processed uniformly
   if (!is.list(params) || !any(vapply(params, is.list, logical(1)))) {
     params <- list(params)
   }
   
-  # Reject lists nested more than two levels deep
+  #Reject lists nested more than two levels deep
   if (any(vapply(unlist(params, recursive = FALSE), is.list, logical(1)))) {
     stop("params cannot be nested more than two levels deep.")
   }
   
   n <- length(params)
   
-  # Validate type values up front (default invalid values to 1)
+  #Validate type values up front (default invalid values to 1)
   if (length(type) <= 0) type <- 1
   type[!type %in% c(1, 2, 3, 4)] <- 1
   
-  # Stop if multiple types are supplied and don't match the number of parameter sets
+  #Stop if multiple types are supplied and don't match the number of parameter sets
   if (length(type) > 1 && length(type) != n) {
     stop("type must be length 1 or the same length as params.")
   }
   
-  # Recycle a single type across all parameter sets
+  #Recycle a single type across all parameter sets
   if (length(type) == 1L) {
     type <- rep.int(type, n)
   }
   
-  # Format each parameter set into a character vector
+  #Format each parameter set into a character vector
   keywords <- vapply(seq_len(n), function(i) {
     
     keyword <- ""
@@ -544,7 +548,6 @@ fvs_keyword <- function(params = list(),
   
   return(keywords)
 }
-
 
 ################################################################################
 #' time_keys

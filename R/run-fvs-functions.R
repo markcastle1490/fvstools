@@ -8,7 +8,7 @@
 #' Character string corresponding to directory where FVS dlls are stored. 
 #' Defaults to "C:/FVS/FVSSoftware/FVSbin".
 #' 
-#' @param var_code
+#' @param variant
 #' Two character string corresponding to FVS variant ("IE", "CS", etc.). 
 #' Defaults to "ie".
 #' 
@@ -26,7 +26,7 @@
 ################################################################################
 
 run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
-                   var_code = "ie",
+                   variant = "ie",
                    keyfile = "C:/FVS.key",
                    verbose = FALSE)
 {
@@ -59,19 +59,19 @@ run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
   dll_path <- normalizePath(dll_path, winslash = "/", mustWork = TRUE)
   keyfile <- normalizePath(keyfile, winslash = "/", mustWork = TRUE)
   
-  #Check var_code and build variant dll name
-  if (length(var_code) != 1L || is.na(var_code)) {
-    stop("var_code must be a single non-missing value.", call. = FALSE)
+  #Check variant and build variant dll name
+  if (length(variant) != 1L || is.na(variant)) {
+    stop("variant must be a single non-missing value.", call. = FALSE)
   }
   
-  var_code <- tolower(trimws(as.character(var_code)))
-  var_code <- sub("^fvs", "", var_code)
+  variant <- tolower(trimws(as.character(variant)))
+  variant <- sub("^fvs", "", variant)
   
-  if (!nzchar(var_code)) {
-    stop("var_code must contain an FVS variant code.", call. = FALSE)
+  if (!nzchar(variant)) {
+    stop("variant must contain an FVS variant code.", call. = FALSE)
   }
   
-  var_code <- paste0("FVS", var_code)
+  variant <- paste0("FVS", variant)
   
   # Extract keyword directory and filename, then build cmdline
   keydir <- dirname(keyfile)
@@ -112,12 +112,12 @@ run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
   if(verbose)
   {
     cat("dll_path:", dll_path, "\n")
-    cat("fvsdll:",  var_code, "\n")
+    cat("fvsdll:",  variant, "\n")
     cat("keyfile:", keyfile, "\n")
   }
   
   #Load variant dll and specify directory path to dll in bin folder
-  rFVS::fvsLoad(var_code, bin = dll_path)
+  rFVS::fvsLoad(variant, bin = dll_path)
   
   #Set keyword file to command line
   cmd <- rFVS::fvsSetCmdLine(cmdline)
@@ -140,6 +140,157 @@ run_key = function(dll_path = "C:/FVS/FVSSoftware/FVSbin",
   }
   
   invisible(retcode)
+}
+
+################################################################################
+#' Run Multiple FVS Keyword Files in Parallel
+#' 
+#'Executes a batch of Forest Vegetation Simulator (FVS) keyword (`.key`) files
+#'across multiple background R worker processes using either
+#'[parallel::clusterMap()] or [future.callr::callr()].
+#'
+#'@param dll_path 
+#'Character string specifying the directory path containing the compiled FVS 
+#'variant DLLs.
+#'   
+#'@param keyfiles 
+#'Character vector of file paths to the FVS `.key` files to execute.
+#'  
+#'@param variants
+#'Character vector of two-letter FVS variant codes (e.g., `"ie"`) corresponding
+#' to each file in `keyfiles`. Must be the same length as `keyfiles`.
+#'   
+#'@param workers 
+#'Positive integer specifying the number of parallel worker processes to spawn.
+#'Defaults to `max(1L, parallel::detectCores() - 1L)`. Values exceeding 
+#'available cores minus one are automatically capped with a warning.
+#'   
+#'@param backend
+#'Character string specifying the parallel execution backend. Must be either
+#'`"parallel"` (the default, using [parallel::clusterMap()] with persistent
+#'worker processes) or `"callr"` (using [future.callr::callr()] to execute each
+#'keyword file in an isolated R process; requires `future` and `future.callr`).
+#'   
+#'@param verbose 
+#'Logical; if `TRUE`, prints diagnostic messages from [run_key()] during 
+#'execution. Defaults to `FALSE`.
+#'
+#'@return 
+#'Invisibly returns a list of final FVS integer return codes returned by
+#'[run_key()] for each keyword file, or `NULL` if `keyfiles` or `variants` is
+#'empty.
+#'
+#'@export
+################################################################################
+
+run_key_batch <- function(dll_path,
+                          keyfiles,
+                          variants,
+                          workers = max(1L, parallel::detectCores() - 1L),
+                          backend = c("parallel", "callr"),
+                          verbose = FALSE) 
+{
+  
+  #Get backend
+  backend <- match.arg(backend)
+  
+  #Throw errors if future and future.callr are not installed
+  if (backend == "callr") {
+    if (!requireNamespace("future", quietly = TRUE) ||
+        !requireNamespace("future.callr", quietly = TRUE)) {
+      stop(
+        "Packages `future` and `future.callr` must be installed to use ",
+        "`backend = \"callr\"`.",
+        call. = FALSE
+      )
+    }
+  }
+  
+  #Return null if keyfiles and variants are empty
+  if(null_vector(keyfiles, variants)) return((invisible(NULL)))
+  
+  #Stop if keyfiles and variants are not the same length
+  if (length(keyfiles) != length(variants)) {
+    stop("`keyfiles` and `variants` must have the same length.", call. = FALSE)
+  }
+  
+  #Validate workers input
+  if (length(workers) != 1L || is.na(workers) || !is.numeric(workers) || workers < 1) {
+    stop("`workers` must be a single positive integer > 0.", call. = FALSE)
+  }
+  
+  #Detect available cores. Set to 1 if NA or less than 1
+  avail_cores <- parallel::detectCores(logical = TRUE)
+  if (is.na(avail_cores) || avail_cores < 1L) {
+    avail_cores <- 1L
+  }
+  
+  #Set value of workers
+  max_workers <- max(1L, avail_cores - 1L)
+  
+  #Catch scenarios where workers is greater than max worker
+  if (workers > max_workers) {
+    warning(
+      "`workers` (", as.integer(workers), ") exceeds available cores minus 1 (",
+      max_workers, "). Capping at ", max_workers, ".",
+      call. = FALSE
+    )
+    workers <- max_workers
+  }
+  
+  #Cap workers based on number of keyfiles (avoid having idle workers spun up)
+  workers <- min(length(keyfiles), as.integer(workers))
+  
+  #Parallel backend
+  if (backend == "parallel") 
+  {
+    #Make clusters
+    cl <- parallel::makeCluster(workers)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    
+    #Run FVS
+    rtn <- parallel::clusterMap(
+      cl = cl,
+      fun = fvstools::run_key,
+      variant = variants,
+      keyfile = keyfiles,
+      MoreArgs = list(dll_path = dll_path, verbose = verbose),
+      SIMPLIFY = FALSE,
+      .scheduling = "dynamic")
+  } 
+  
+  #Future with callr backend
+  else
+  {
+    #Configure callr plan
+    old_plan <- future::plan(future.callr::callr, workers = workers)
+    on.exit(future::plan(old_plan), add = TRUE)
+    
+    #Launch futures
+    futures <- lapply(seq_along(keyfiles), function(i) {
+      future::future(
+        {
+          fvstools::run_key(
+            dll_path = dll_path,
+            variant = variants,
+            keyfile = keyfiles,
+            verbose = verbose
+          )
+        },
+        globals = list(
+          dll_path = dll_path,
+          variants = variants[i],
+          keyfiles = keyfiles[i],
+          verbose = verbose
+        ),
+        seed = FALSE
+      )
+    })
+    
+    #Resolve futures
+    rtn <- future::value(futures)
+  }
+  invisible(rtn)
 }
 
 ################################################################################
@@ -180,7 +331,7 @@ unload_fvs <- function() {
 #' Character string corresponding to directory where FVS dlls are stored. 
 #' Defaults to "C:/FVS/FVSSoftware/FVSbin".
 #' 
-#' @param var_code
+#' @param variant
 #' Two character string corresponding to FVS variant ("IE", "CS", etc.). 
 #' Defaults to "ie".
 #' 
@@ -199,15 +350,15 @@ unload_fvs <- function() {
 
 run_key_rscript = function(script_path = NULL,
                            dll_path = "C:/FVS/FVSSoftware/FVSbin",
-                           var_code = "ie",
+                           variant = "ie",
                            keyfile = "C:/FVS/FVS.key",
                            verbose = FALSE)
 {
   
-  #Change \\ to / and lowercase var_code
+  #Change \\ to / and lowercase variant
   dll_path <- chartr("\\", "/", dll_path)
   keyfile <- chartr("\\", "/", keyfile)
-  var_code <- tolower(var_code)
+  variant <- tolower(variant)
   
   #Generate script_path
   if (is.null(script_path)) {
@@ -221,7 +372,7 @@ run_key_rscript = function(script_path = NULL,
     "library(fvstools)",
     "",
     sprintf("run_key(dll_path = '%s',", dll_path),
-    sprintf("        var_code = '%s',", var_code),
+    sprintf("        variant = '%s',", variant),
     sprintf("        keyfile = '%s',",  keyfile),
     sprintf("        verbose = %s)",    verbose))
   

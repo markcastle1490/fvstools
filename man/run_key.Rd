@@ -6,7 +6,7 @@
 \usage{
 run_key(
   dll_path = "C:/FVS/FVSSoftware/FVSbin",
-  var_code = "ie",
+  variant = "ie",
   keyfile = "C:/FVS.key",
   verbose = FALSE
 )
@@ -15,7 +15,7 @@ run_key(
 \item{dll_path}{Character string corresponding to directory where FVS dlls are stored.
 Defaults to "C:/FVS/FVSSoftware/FVSbin".}
 
-\item{var_code}{Two character string corresponding to FVS variant ("IE", "CS", etc.).
+\item{variant}{Two character string corresponding to FVS variant ("IE", "CS", etc.).
 Defaults to "ie".}
 
 \item{keyfile}{Character string corresponding to directory and file name for a single FVS

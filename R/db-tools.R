@@ -403,12 +403,15 @@ db_insert_tbl <- function(dbout,
                           keep_casing = TRUE,
                           verbose = FALSE)
 {
-  #Connect to dbout (database information is being sent to)
-  con_out <- RSQLite::dbConnect(RSQLite::SQLite(),
-                                dbout)
+  #Connect to input and output
+  con_out <- RSQLite::dbConnect(RSQLite::SQLite(), dbout)
+  con_in <- RSQLite::dbConnect(RSQLite::SQLite(), dbinsert)
   
-  #Disconnect and detach on exit
+  #Detach and disconnect on exit
   on.exit(expr = {
+    if (RSQLite::dbIsValid(con_in)) {
+      try(RSQLite::dbDisconnect(con_in), silent = TRUE)
+    }
     if (RSQLite::dbIsValid(con_out)) {
       try(RSQLite::dbExecute(con_out, "DETACH DATABASE dbinsert;"), silent = TRUE)
       try(RSQLite::dbDisconnect(con_out), silent = TRUE)
@@ -426,10 +429,6 @@ db_insert_tbl <- function(dbout,
   {
     if(verbose) cat("Processing table:", table, "\n")
     
-    #Connect to dbinsert
-    con_in <- RSQLite::dbConnect(RSQLite::SQLite(),
-                                 dbinsert)
-    
     #Check table existence
     table_found <- RSQLite::dbExistsTable(con = con_in, name = table)
     
@@ -438,11 +437,8 @@ db_insert_tbl <- function(dbout,
       insert_fields <- db_tbl_schema(con = con_in, db_table = table)
     }
     
-    #Disconnect from dbinsert
-    RSQLite::dbDisconnect(con_in)
-    
-    #If insert_fields is empty, skip
-    if(length(insert_fields) <= 0) next
+    #If table was not found or insert_fields is empty, skip
+    if(!table_found || length(insert_fields) <= 0) next
     
     #Capitalize fields if keep_casing is off
     if(!keep_casing) names(insert_fields) <- toupper(names(insert_fields)) 
@@ -493,11 +489,6 @@ db_insert_tbl <- function(dbout,
     RSQLite::dbExecute(con_out,
                        query)
   }
-  
-  #Detach dbinsert and then disconnect from dbout
-  RSQLite::dbExecute(con_out,
-                     "DETACH DATABASE dbinsert;")
-  RSQLite::dbDisconnect(con_out)
   
   invisible()
 }
