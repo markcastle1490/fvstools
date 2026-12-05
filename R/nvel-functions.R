@@ -971,7 +971,7 @@ calc_dib <- function(voleq,
   
   #Validate location values
   regn[is.na(regn) | !regn %in% 1:10] <- 1L
-  forst <- trimws(as.character(forst))
+  forst <- trimws(forst)
   forst[is.na(forst) | forst == ""] <- "01"
   forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
   
@@ -1152,7 +1152,7 @@ calc_stemht <- function(voleq,
   
   #Clean location values
   regn[is.na(regn) | !regn %in% 1:10] <- 1L
-  forst <- trimws(as.character(forst))
+  forst <- trimws(forst)
   forst[is.na(forst) | forst == ""] <- "01"
   forst[nchar(forst) == 1L] <- paste0("0", forst[nchar(forst) == 1L])
   
