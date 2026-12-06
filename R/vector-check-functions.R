@@ -1,28 +1,4 @@
 ################################################################################
-#' valid_vectors
-#' 
-#' @name valid_vectors
-#' 
-#' @description
-#' This function takes a set of vectors and checks if any are NULL, have 
-#' unequal lengths, or contain NA values.
-#' 
-#' @param ... 
-#' A set of vectors to be evaluated.
-#' 
-#' @return 
-#' A logical value: `FALSE` if any vector is NULL, has unequal lengths, or 
-#' contains NA values; `TRUE` otherwise.
-#' 
-#' @noRd
-################################################################################
-
-valid_vectors <- function(...) {
-  
-  return(!(null_vector(...) || unequal_vector(...) || na_vector(...)))
-}
-
-################################################################################
 #' null_vector
 #' @name null_vector
 #' 
@@ -103,13 +79,13 @@ na_vector <- function(...) {
 #' default to logical in R) return `TRUE`.
 #'   
 #' @return 
-#' A single logical value (`TRUE` if all vectors match `type`, `FALSE`
-#' otherwise).
+#' A single logical value (`TRUE` if any vector fails to match `type`, `FALSE`
+#' if all vectors match `type`). Returns `FALSE` if no vectors are supplied.
 #'   
 #' @noRd
 ################################################################################
 
-valid_type <- function(...,
+invalid_type <- function(...,
                        type = c("numeric", 
                                 "character",
                                 "logical",
@@ -135,10 +111,42 @@ valid_type <- function(...,
   )
   
   #Check the vector
-  res <- all(vapply(dots, function(x) {
+  res <- any(!vapply(dots, function(x) {
     is.atomic(x) && !is.null(x) &&
       (checker(x) || (allow_na && length(x) > 0L && is.logical(x) && all(is.na(x))))
   }, logical(1)))
   
   return(res)
+}
+
+################################################################################
+#' Check if any input vector fails an expected length check
+#' 
+#' @param ... 
+#' A set of vectors to be evaluated.
+#'
+#' @param valid_lengths
+#' Numeric or integer vector of acceptable lengths. Defaults to `1L`.
+#'   
+#' @return 
+#' A single logical value (`TRUE` if any vector fails to match any of the values
+#' in `valid_lengths`, `FALSE` if all vectors match values in `valid_lengths`).
+#' Returns `FALSE` if no vectors or valid lengths are supplied.
+#'   
+#' @noRd
+################################################################################
+
+invalid_length <- function(...,
+                           valid_lengths = 1L)
+{
+  #Collect vectors
+  dots <- list(...)
+  
+  #Return if no vectors were entered
+  if(length(dots) == 0L || length(valid_lengths) == 0L) return(FALSE)
+  
+  #Get vector lengths
+  vec_lens <- lengths(dots)
+  
+  return(any(!vec_lens %in% valid_lengths))
 }

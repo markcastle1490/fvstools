@@ -13,7 +13,7 @@ fvs_keyfile(
   stand_keys = NULL,
   start_year = NULL,
   end_year = NULL,
-  cycle_length = 10,
+  cycle_length = NULL,
   cycle_at = NULL,
   dbin = NULL,
   standinit = "FVS_StandInit",
@@ -34,7 +34,8 @@ being created.}
 \item{standid}{Character vector of stand identification numbers.}
 
 \item{invyear}{Optional numeric vector of inventory years for each stand in standid and or
-standcn arguments.}
+standcn arguments. If a value is provided, then the function will add a
+INVYEAR keyword in the output keyword file. Defaults to NULL.}
 
 \item{standcn}{Optional character vector of stand control numbers. If values are not defined
 for this argument, then the value from standid will be used as the stand
@@ -50,20 +51,22 @@ the standid argument. These keywords will be added for the given stand in the
 output keyword file. If this argument is used, it should match the length of
 the standid argument. Defaults to NULL.}
 
-\item{start_year}{Common start year for simulation. If start_year and end_year are not NULL, then
-function will attempt to add time keyword sequence (see time_keys function).
-Defaults to NULL.}
-
-\item{end_year}{Common end year for simulation. If start_year and end_year are not NULL, then
-function will attempt to add TIMEIMT and NUMCYCLE keyword sequence (see
+\item{start_year}{Common start year for simulation. If start_year, end_year, and cycle_length
+are not NULL, then function will attempt to add time keyword sequence (see
 time_keys function). Defaults to NULL.}
 
-\item{cycle_length}{Default cycle length assumed for simulation. Only used when start_year and
-end_year are not NULL. Defaults to 10.}
+\item{end_year}{Common end year for simulation. If start_year, end_year, and cycle_length
+are not NULL, then function will attempt to add time keyword sequence (see
+time_keys function). Defaults to NULL.}
+
+\item{cycle_length}{Default cycle length assumed for simulation. If start_year, end_year, and
+cycle_length are not NULL, then function will attempt to add time keyword
+sequence (see time_keys function). Defaults to NULL.}
 
 \item{cycle_at}{Numeric vector containing additional reporting years (those that do not occur
 on default cycle boundaries based on start_year, end_year and cycle_length
-arguments). Only used when start_year and end_year are not NULL. Defaults to NULL.}
+arguments). Only used when start_year and end_year are not NULL. Defaults to
+NULL.}
 
 \item{dbin}{Character string for name of FVS input database that includes file extension
 (.db, .sqlite). If this value is not NULL, the function will attempt to add a

@@ -13,7 +13,8 @@
 #' 
 #' @param invyear
 #' Optional numeric vector of inventory years for each stand in standid and or 
-#' standcn arguments.
+#' standcn arguments. If a value is provided, then the function will add a 
+#' INVYEAR keyword in the output keyword file. Defaults to NULL.
 #' 
 #' @param standcn
 #' Optional character vector of stand control numbers. If values are not defined 
@@ -33,23 +34,25 @@
 #' the standid argument. Defaults to NULL.
 #' 
 #' @param start_year
-#' Common start year for simulation. If start_year and end_year are not NULL, then 
-#' function will attempt to add time keyword sequence (see time_keys function). 
-#' Defaults to NULL.
+#' Common start year for simulation. If start_year, end_year, and cycle_length
+#' are not NULL, then function will attempt to add time keyword sequence (see 
+#' time_keys function). Defaults to NULL.
 #' 
 #' @param end_year
-#' Common end year for simulation. If start_year and end_year are not NULL, then 
-#' function will attempt to add TIMEIMT and NUMCYCLE keyword sequence (see 
+#' Common end year for simulation. If start_year, end_year, and cycle_length
+#' are not NULL, then function will attempt to add time keyword sequence (see 
 #' time_keys function). Defaults to NULL.
 #' 
 #' @param cycle_length
-#' Default cycle length assumed for simulation. Only used when start_year and 
-#' end_year are not NULL. Defaults to 10.
+#' Default cycle length assumed for simulation. If start_year, end_year, and 
+#' cycle_length are not NULL, then function will attempt to add time keyword 
+#' sequence (see time_keys function). Defaults to NULL.
 #' 
 #' @param cycle_at
 #' Numeric vector containing additional reporting years (those that do not occur 
 #' on default cycle boundaries based on start_year, end_year and cycle_length 
-#' arguments). Only used when start_year and end_year are not NULL. Defaults to NULL.
+#' arguments). Only used when start_year and end_year are not NULL. Defaults to
+#' NULL.
 #' 
 #' @param dbin
 #' Character string for name of FVS input database that includes file extension 
@@ -132,7 +135,7 @@ fvs_keyfile <- function(keyfile,
                         stand_keys = NULL,
                         start_year = NULL,
                         end_year = NULL,
-                        cycle_length = 10,
+                        cycle_length = NULL,
                         cycle_at = NULL,
                         dbin = NULL,
                         standinit = "FVS_StandInit",
@@ -593,14 +596,24 @@ time_keys <- function(invyear = NULL,
                       end_year = NULL,
                       cycle_length = NULL,
                       cycle_at = NULL,
-                      max_cycles = 40,
-                      verbose = F)
+                      max_cycles = 40L,
+                      verbose = FALSE)
 {
   time_keys_ <- ""
   
-  #If any required inputs are NULL or NA, return
+  #Perform checks on input vectors
   if(null_vector(invyear, start_year, end_year, cycle_length) ||
-     na_vector(invyear, start_year, end_year, cycle_length)) return(time_keys_)
+     na_vector(invyear, start_year, end_year, cycle_length) ||
+     invalid_type(invyear, start_year, end_year, cycle_length, type = "numeric"))
+     return(time_keys_)
+  
+  if(invalid_length(invyear, start_year, end_year, cycle_length, 
+                    valid_lengths = 1L))
+    return(time_keys_)
+  
+  #Remove any factional part of cycle_length
+  cycle_length <- floor(cycle_length)
+  if (cycle_length <= 0) return(time_keys_)
   
   #If start_year is greater than or equal to end_year, then set end_year to 
   #start_year + 1 default cycle length
@@ -608,18 +621,26 @@ time_keys <- function(invyear = NULL,
   
   #If invyear is greater than start_year, reset it to start_year
   if(invyear > start_year) invyear <- start_year
-  
-  #Remove any factional part of cycle_length
-  cycle_length <- floor(cycle_length)
 
   #Catch bad max cycles values
-  if(is.na(max_cycles) || max_cycles <= 0) max_cycles <- 40
+  if (is.null(max_cycles) || length(max_cycles) != 1L ||
+      invalid_type(max_cycles, type = "numeric") ||
+      is.na(max_cycles) || max_cycles <= 0) {
+    max_cycles <- 40L
+  }
   
-  #Obtain years from start year to end year of simulation and cycle at values
-  to_end <- sort(unique(c(seq(from = start_year, to = end_year, by = cycle_length),
-                   end_year,
-                   cycle_at)))
-  
+  #Obtain years from start year to end year of simulation and cycle_at (if valid)
+  if(!null_vector(cycle_at) &&
+     !na_vector(cycle_at) && 
+     !invalid_type(cycle_at, type = "numeric"))
+  {
+    to_end <- sort(unique(c(seq(from = start_year, to = end_year, by = cycle_length),
+                            end_year,
+                            cycle_at)))
+  } 
+  else to_end <- sort(unique(c(seq(from = start_year, to = end_year, by = cycle_length),
+                      end_year)))
+
   #Filter years to ensure they sit strictly within our valid simulation bounds
   to_end <- to_end[to_end >= invyear & to_end <= end_year]
   

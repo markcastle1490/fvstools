@@ -4,7 +4,7 @@
 \alias{get_vbceq}
 \title{Get National Volume and Biomass (NSVB) Equation Numbers}
 \usage{
-get_vbceq(spcd = 999, division = "130", stdorgcd = 0, statecd = 0)
+get_vbceq(spcd = 999, division = "", stdorgcd = 0, statecd = 0)
 }
 \arguments{
 \item{spcd}{Integer vector of FIA species codes. Defaults to \code{999}.}
@@ -13,7 +13,7 @@ get_vbceq(spcd = 999, division = "130", stdorgcd = 0, statecd = 0)
 \code{"120"}, \code{"130"}, \code{"210"}, \code{"220"}, \code{"230"}, \code{"240"}, \code{"250"}, \code{"260"},
 \code{"310"}, \code{"320"}, \code{"330"}, \code{"340"}, \code{"M120"}, \code{"M130"}, \code{"M210"}, \code{"M220"},
 \code{"M230"}, \code{"M240"}, \code{"M260"}, \code{"M310"}, \code{"M330"}, \code{"M340"}.
-Unrecognized or missing values are set to \code{"0000"}. Defaults to \code{"130"}.}
+Unrecognized or missing values are set to \code{"0000"}. Defaults to \code{""}.}
 
 \item{stdorgcd}{Integer vector of stand origin codes:
 \itemize{

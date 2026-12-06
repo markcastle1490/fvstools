@@ -10,8 +10,8 @@ time_keys(
   end_year = NULL,
   cycle_length = NULL,
   cycle_at = NULL,
-  max_cycles = 40,
-  verbose = F
+  max_cycles = 40L,
+  verbose = FALSE
 )
 }
 \arguments{
