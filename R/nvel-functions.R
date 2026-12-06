@@ -212,7 +212,7 @@ get_voleq <- function(spcd,
   }
   
   #Get equations
-  uniq_eqs <- vapply(uniq_rows, lookup_eq, character(1))
+  uniq_eqs <- suppressWarnings(vapply(uniq_rows, lookup_eq, character(1)))
   
   #Map unique equation strings back to all input rows
   out <- rep(NA_character_, n)
@@ -877,12 +877,12 @@ calc_nvb <- function(voleq,
   #Return a vector, matrix, or list of vectors depending on rtn and comp
   if (rtn %in% c(1L, 2L)) {
     if (comp != 0L) {
-      return(vapply(seq_len(n), run_nvb, numeric(1)))
+      return(suppressWarnings(vapply(seq_len(n), run_nvb, numeric(1))))
     }
-    return(t(vapply(seq_len(n), run_nvb, numeric(15))))
+    return(suppressWarnings(t(vapply(seq_len(n), run_nvb, numeric(15)))))
   }
   
-  return(lapply(seq_len(n), run_nvb))
+  return(suppressWarnings(lapply(seq_len(n), run_nvb)))
 }
 
 ################################################################################
@@ -1061,7 +1061,7 @@ calc_dib <- function(voleq,
     res$stemdib
   }
   
-  vapply(seq_len(n), run_calcdib, numeric(1))
+  return(suppressWarnings(vapply(seq_len(n), run_calcdib, numeric(1))))
 }
 
 ################################################################################
@@ -1240,7 +1240,7 @@ calc_stemht <- function(voleq,
     res$stemht
   }
   
-  vapply(seq_len(n), run_stemht, numeric(1))
+  return(suppressWarnings(vapply(seq_len(n), run_stemht, numeric(1))))
 }
 
 ################################################################################
