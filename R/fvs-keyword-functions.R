@@ -511,8 +511,8 @@ fvs_keyword <- function(params = list(),
     
     # Handle standard keyword formatting
     if (t == 1) {
-      keyword <- paste0(sprintf("%-10s", char_params),
-                        collapse = "")
+      key_fmt <- c("%-10s", rep("%10s", length(char_params) - 1L))
+      keyword <- paste0(sprintf(key_fmt, char_params), collapse = "")
     }
     
     # Handle Parms keyword formatting
@@ -523,9 +523,11 @@ fvs_keyword <- function(params = list(),
                              collapse = ","),
                       ")")
       
-      keyword <- paste0(sprintf("%-10s", char_params[1]),
-                        sprintf("%-10s", char_params[2]),
-                        parms)
+      keyword <- sprintf("%-10s%10s%5s%s", 
+                         char_params[1], 
+                         char_params[2],
+                         "",
+                         parms)
     }
     
     # Handle event monitor function

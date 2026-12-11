@@ -602,6 +602,7 @@ calc_nvb <- function(voleq,
   }
   
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
+  nvb_sym <- getNativeSymbolInfo("vollibnvb_r", PACKAGE = dll_pgm)
   
   #Check required arguments (length and type)
   if (null_vector(voleq, spcd, dbh, ht) || unequal_vector(voleq, spcd, dbh, ht)) {
@@ -826,7 +827,7 @@ calc_nvb <- function(voleq,
     
     #Run vollibnvb_r
     res <- .Fortran(
-      "vollibnvb_r",
+      nvb_sym,
       voleq[i],
       if (v_regn) regn[i] else regn, 
       if (v_forst) forst[i] else forst,
@@ -863,8 +864,7 @@ calc_nvb <- function(voleq,
       if(v_cullmstop) cullmstop[i] else cullmstop,
       if(v_ctype) ctype[i] else ctype,
       if(v_live) live[i] else live,
-      if(v_prod) prod[i] else prod,
-      PACKAGE = dll_pgm
+      if(v_prod) prod[i] else prod
     )
     
     #Determine values to return
