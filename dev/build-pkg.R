@@ -9,4 +9,3 @@ devtools::build()
 
 #Install
 devtools::install(upgrade = FALSE)
-

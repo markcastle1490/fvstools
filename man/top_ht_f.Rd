@@ -4,15 +4,7 @@
 \alias{top_ht_f}
 \title{top_ht_f}
 \usage{
-top_ht_f(
-  dbh,
-  expf,
-  ht,
-  top_tpa = 40,
-  top_per = 0,
-  naok = FALSE,
-  sorted = FALSE
-)
+top_ht_f(dbh, expf, ht, top_tpa = 40, top_per = 0, sorted = FALSE)
 }
 \arguments{
 \item{dbh}{Numeric vector containing diameter values.}
@@ -28,11 +20,6 @@ Largest 20 TPA, largest 40 TPA etc.}
 height calculation. Largest 20\% of 'trees, largest 40\% of trees etc. If this
 value is not null then it will take precedence over the value in top_tpa
 argument.}
-
-\item{naok}{Logical variable where if FALSE, an error will be thrown if input vectors
-contain NA values. If TRUE, checks for NA values will not be done. Setting
-this value to TRUE will speed up processing but can be risky if input vectors
-are not vetted for NA values prior.}
 
 \item{sorted}{Logical variable used to indicate if values in dbh are already in descending
 order.}

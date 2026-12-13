@@ -150,3 +150,25 @@ invalid_length <- function(...,
   
   return(any(!vec_lens %in% valid_lengths))
 }
+
+################################################################################
+#'Validate a scalar numeric boundary value
+#'
+#'Checks whether a boundary argument (`dmin`, `dmax`, `hmin`, `hmax`, etc.)
+#'is a valid, non-missing numeric scalar of length 1. If invalid, returns
+#'the supplied fallback `default` coerced to `double`.
+#'
+#'@param x 
+#'Input boundary value to validate.
+#' 
+#'@param default 
+#'Numeric scalar fallback value returned when `x` is invalid.
+#'
+#'@return A `double` scalar equal to `x` if valid, or `default` otherwise.
+#'@noRd
+################################################################################
+
+valid_bound <- function(x, default) {
+  if (length(x) != 1L || is.na(x) || !is.numeric(x)) return(as.double(default))
+  as.double(x)
+}

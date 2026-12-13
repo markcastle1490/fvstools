@@ -24,15 +24,15 @@
 # fvs_sum = tree %>%
 #   group_by(StandID, Year) %>%
 #   summarize(BA_ = ba_f(dbh = DBH, expf = TPA),
-#             BA_GE5 = ba_f(dbh = DBH, expf = TPA, dbhmin = 5),
+#             BA_GE5 = ba_f(dbh = DBH, expf = TPA, dmin = 5),
 #             BA_PINE = ba_f(dbh = DBH, expf = TPA, species = SpeciesFVS, 
-#             dbhmin = 5, select_species = c('PP', 'LP')))
+#             dmin = 5, select_species = c('PP', 'LP')))
 #
 #data.table example
 # fvs_sum = tree[, .(
 #   BA_ = ba_f(dbh = DBH, expf = TPA),
-#   BA_GE5 = ba_f(dbh = DBH, expf = TPA, dbhmin = 5),
-#   BA_PINE = ba_f(dbh = DBH, expf = TPA, species = SpeciesFVS, dbhmin = 5, 
+#   BA_GE5 = ba_f(dbh = DBH, expf = TPA, dmin = 5),
+#   BA_PINE = ba_f(dbh = DBH, expf = TPA, species = SpeciesFVS, dmin = 5, 
 #   select_species = c('PP', 'LP')),
 #   by = .(StandID, Year)]
 #
@@ -61,19 +61,19 @@
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -82,12 +82,6 @@
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric basal area per acre value
@@ -98,16 +92,18 @@ ba_f = function(dbh,
                 expf,
                 ht = NULL,
                 species = NULL,
-                dbhmin = 0,
-                dbhmax = 999,
-                htmin = 0,
-                htmax = 999,
-                select_species = NULL,
-                naok = FALSE)
+                dmin = 0,
+                dmax = 999,
+                hmin = 0,
+                hmax = 999,
+                select_species = NULL)
   
 {
   
-  ba_ <- 0
+  rtn <- 0
+  
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   
   #Get number of trees
   ntree <- length(expf)
@@ -119,29 +115,25 @@ ba_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the ba subroutine
-  ba_ <- dotCall64::.C64(
-    .NAME = "ba",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    ba_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$ba_
+  rtn <- .Call(C_ba, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(ba_)
+  return(rtn)
 }
 
 ################################################################################
@@ -165,19 +157,19 @@ ba_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -186,12 +178,6 @@ ba_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric trees per acre value
@@ -202,17 +188,17 @@ tpa_f = function(expf,
                  dbh = NULL,
                  ht = NULL,
                  species = NULL,
-                 dbhmin = 0,
-                 dbhmax = 999,
-                 htmin = 0,
-                 htmax = 999,
-                 select_species = NULL,
-                 naok = FALSE)
+                 dmin = 0,
+                 dmax = 999,
+                 hmin = 0,
+                 hmax = 999,
+                 select_species = NULL)
 {
   
-  tpa_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(expf)) return(rtn)
   ntree <- length(expf)
   
   #Set dbh if null
@@ -225,29 +211,25 @@ tpa_f = function(expf,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the tpa subroutine
-  tpa_ <- dotCall64::.C64(
-    .NAME = "tpa",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    tpa_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$tpa_
+  rtn <- .Call(C_tpa, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(tpa_)
+  return(rtn)
 }
 
 ################################################################################
@@ -271,19 +253,19 @@ tpa_f = function(expf,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #'
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -292,12 +274,6 @@ tpa_f = function(expf,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric quadratic mean diameter value
@@ -308,16 +284,16 @@ qmd_f = function(dbh,
                  expf,
                  ht = NULL,
                  species = NULL,
-                 dbhmin = 0,
-                 dbhmax = 999,
-                 htmin = 0,
-                 htmax = 999,
-                 select_species = NULL,
-                 naok = FALSE)
+                 dmin = 0,
+                 dmax = 999,
+                 hmin = 0,
+                 hmax = 999,
+                 select_species = NULL)
 {
-  qmd_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set ht if null
@@ -327,29 +303,25 @@ qmd_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the qmd subroutine
-  qmd_ <- dotCall64::.C64(
-    .NAME = "qmd",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    qmd_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$qmd_
+  rtn <- .Call(C_qmd, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(qmd_)
+  return(rtn)
 }
 
 ###############################################################################
@@ -373,19 +345,19 @@ qmd_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -394,12 +366,6 @@ qmd_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #'
 #' @return
 #' Numeric GMD value
@@ -410,17 +376,17 @@ gmd_f = function(dbh,
                  expf,
                  ht = NULL,
                  species = NULL,
-                 dbhmin = 0,
-                 dbhmax = 999,
-                 htmin = 0,
-                 htmax = 999,
-                 select_species = NULL,
-                 naok = FALSE)
+                 dmin = 0,
+                 dmax = 999,
+                 hmin = 0,
+                 hmax = 999,
+                 select_species = NULL)
 {
   
-  gmd_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set ht if null
@@ -430,29 +396,25 @@ gmd_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the gmd subroutine
-  gmd_ <- dotCall64::.C64(
-    .NAME = "gmd",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    gmd_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$gmd_
+  rtn <- .Call(C_gmd, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(gmd_)
+  return(rtn)
 }
 
 ################################################################################
@@ -476,19 +438,19 @@ gmd_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -497,12 +459,6 @@ gmd_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric basal area weighted (lorey) diameter value
@@ -513,17 +469,17 @@ lorey_dia_f = function(dbh,
                        expf,
                        ht = NULL,
                        species = NULL,
-                       dbhmin = 0,
-                       dbhmax = 999,
-                       htmin = 0,
-                       htmax = 999,
-                       select_species = NULL,
-                       naok = FALSE)
+                       dmin = 0,
+                       dmax = 999,
+                       hmin = 0,
+                       hmax = 999,
+                       select_species = NULL)
 {
   
-  lorey_dia_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set ht if null
@@ -533,29 +489,25 @@ lorey_dia_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the lorey_dia subroutine
-  lorey_dia_ <- dotCall64::.C64(
-    .NAME = "lorey_dia",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    lorey_dia_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$lorey_dia_
+  rtn <- .Call(C_lorey_dia, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(lorey_dia_)
+  return(rtn)
 }
 
 ################################################################################
@@ -588,12 +540,6 @@ lorey_dia_f = function(dbh,
 #' 1 = QMD
 #' 2 = average diameter weighted by trees per acre
 #' 3 = GMD (Reineke diameter)
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors
-#' are not vetted for NA values prior.
 #'
 #' @param sorted
 #' Logical variable used to indicate if values in dbh are already in descending
@@ -609,14 +555,24 @@ top_dia_f = function(dbh,
                      top_tpa = 40,
                      top_per = 0,
                      dia_type = 1,
-                     naok = FALSE,
                      sorted = FALSE)
 {
   #Initialize top_dia_
-  top_dia_ <- 0
+  rtn <- 0
+  
+  #Return if required variables are null
+  if(null_vector(dbh, expf) || unequal_vector(dbh, expf)) return(rtn)
+  ntree <- length(expf)
   
   #Validate dia_type
-  if(!dia_type %in% c(1, 2, 3)) dia_type <- 1
+  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3)) dia_type <- 1
+  
+  #Validate top_tpa and top_per
+  if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
+    top_tpa <- 40
+  
+  if(length(top_per) != 1 || is.na(top_per) || top_per < 0 || top_per > 100 ) 
+    top_per <- 0
   
   #Get order of DBH values in descending order
   if(!sorted) 
@@ -624,28 +580,18 @@ top_dia_f = function(dbh,
   else
     dbh_order <- seq_along(dbh)
   
-  #Get number of trees
-  ntree <- length(expf)
+  #Cast variables
+  dbh <- as.double(dbh)
+  dbh_order <- as.integer(dbh_order)
+  expf <- as.double(expf)
+  top_tpa <- as.double(top_tpa)
+  top_per <- as.double(top_per)
+  dia_type <- as.integer(dia_type)
   
   #Call the top_dia subroutine
-  top_dia_ <- dotCall64::.C64(
-    .NAME = "top_dia",
-    SIGNATURE = c("double","integer","double", "double","double",
-                  "integer","integer", "double"),
-    dbh = dbh,
-    sorted_idx = dbh_order,
-    expf = expf,
-    top_tpa = top_tpa ,
-    top_per = top_per,
-    dia_type = dia_type,
-    ntree = ntree,
-    top_dia_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$top_dia_
+  rtn <- .Call(C_top_dia, dbh, dbh_order, expf, top_tpa, top_per, dia_type)
   
-  return(top_dia_)
+  return(rtn)
 }
 
 ################################################################################
@@ -674,19 +620,19 @@ top_dia_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -694,12 +640,6 @@ top_dia_f = function(dbh,
 #' Optional vector containing species codes. This variable will be used to 
 #' select which species get included in calculation of attribute. This argument 
 #' will only be used if values are provided for species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric Reineke SDI calculated using stage formulation.
@@ -710,16 +650,16 @@ rsdi_stage_f = function(dbh,
                         expf,
                         ht = NULL,
                         species = NULL,
-                        dbhmin = 0,
-                        dbhmax = 999,
-                        htmin = 0,
-                        htmax = 999,
-                        select_species = NULL,
-                        naok = FALSE)
+                        dmin = 0,
+                        dmax = 999,
+                        hmin = 0,
+                        hmax = 999,
+                        select_species = NULL)
 {
-  rsdi_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set ht if null
@@ -729,29 +669,25 @@ rsdi_stage_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the rsdi_stage subroutine
-  rsdi_stage_ <- dotCall64::.C64(
-    .NAME = "rsdi_stage",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    rsdi_stage_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$rsdi_stage_
+  rtn <- .Call(C_rsdi_stage, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(rsdi_stage_)
+  return(rtn)
 }
 
 ################################################################################
@@ -775,19 +711,19 @@ rsdi_stage_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. This 
 #' value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -796,12 +732,6 @@ rsdi_stage_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric Zeide SDI value
@@ -812,17 +742,17 @@ zsdi_f = function(dbh,
                   expf,
                   ht = NULL,
                   species = NULL,
-                  dbhmin = 0,
-                  dbhmax = 999,
-                  htmin = 0,
-                  htmax = 999,
-                  select_species = NULL,
-                  naok = FALSE)
+                  dmin = 0,
+                  dmax = 999,
+                  hmin = 0,
+                  hmax = 999,
+                  select_species = NULL)
 {
   
-  zsdi_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set ht if null
@@ -832,29 +762,25 @@ zsdi_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the zsdi subroutine
-  zsdi_ <- dotCall64::.C64(
-    .NAME = "zsdi",
-    SIGNATURE = c("double","double","double","integer", "double","double",
-                  "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    zsdi_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$zsdi_
+  rtn <- .Call(C_zsdi, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(zsdi_)
+  return(rtn)
 }
 
 ################################################################################
@@ -883,19 +809,19 @@ zsdi_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. This 
 #' value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -904,12 +830,6 @@ zsdi_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric percent canopy cover value
@@ -922,16 +842,16 @@ cc_f = function(crwidth,
                 dbh = NULL,
                 ht = NULL,
                 species = NULL,
-                dbhmin = 0,
-                dbhmax = 999,
-                htmin = 0,
-                htmax = 999,
-                select_species = NULL,
-                naok = FALSE)
+                dmin = 0,
+                dmax = 999,
+                hmin = 0,
+                hmax = 999,
+                select_species = NULL)
 {
-  cc_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(crwidth, expf)) return(rtn)
   ntree <- length(expf)
   
   #Set dbh if null
@@ -944,30 +864,26 @@ cc_f = function(crwidth,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(crwidth, expf, dbh, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  crwidth <- as.double(crwidth)
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the cc subroutine
-  cc_ <- dotCall64::.C64(
-    .NAME = "cc",
-    SIGNATURE = c("double", "double","double","double","integer", "double",
-                  "double", "double","double", "integer","double"),
-    crwidth = crwidth,
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    cc_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$cc_
+  rtn <- .Call(C_cc, crwidth, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(cc_)
+  return(rtn)
 }
 
 ################################################################################
@@ -981,29 +897,29 @@ cc_f = function(crwidth,
 #' @param dbh
 #' Numeric vector containing diameter values.
 #' 
-#' @param ht
-#' Numeric vector containing total tree height values.
-#' 
 #' @param expf
 #' Numeric vector containing expansion factors.
+#' 
+#' @param ht
+#' Numeric vector containing total tree height values.
 #' 
 #' @param species
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1013,61 +929,51 @@ cc_f = function(crwidth,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
-#' 
 #' @return
 #' Numeric Lorey height value
 #' @export
 ################################################################################
 
 lorey_ht_f = function(dbh,
-                      ht,
                       expf,
+                      ht,
                       species = NULL,
-                      dbhmin = 0,
-                      dbhmax = 999,
-                      htmin = 0,
-                      htmax = 999,
-                      select_species = NULL,
-                      naok = FALSE)
+                      dmin = 0,
+                      dmax = 999,
+                      hmin = 0,
+                      hmax = 999,
+                      select_species = NULL)
 {
   
-  lorey_ht_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh, ht, expf)) return(rtn)
   ntree <- length(expf)
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
   
   #Call the lorey_ht subroutine
-  lorey_ht_ <- dotCall64::.C64(
-    .NAME = "lorey_ht",
-    SIGNATURE = c("double","double","double","integer", "double",
-                  "double", "double","double", "integer","double"),
-    dbh = dbh,
-    expf = expf,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    lorey_ht_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$lorey_ht_
+  rtn <- .Call(C_lorey_ht, dbh, expf, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(lorey_ht_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1096,12 +1002,6 @@ lorey_ht_f = function(dbh,
 #' value is not null then it will take precedence over the value in top_tpa 
 #' argument.
 #' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
-#' 
 #' @param sorted
 #' Logical variable used to indicate if values in dbh are already in descending
 #' order.
@@ -1116,39 +1016,37 @@ top_ht_f = function(dbh,
                     ht,
                     top_tpa = 40,
                     top_per = 0,
-                    naok = FALSE,
                     sorted = FALSE)
 {
-  #Initialize top_ht_
-  top_ht_ <- 0
+  rtn <- 0
+  
+  #Return if required variables are null
+  if(null_vector(dbh, ht, expf) || unequal_vector(dbh, expf, ht)) return(rtn)
+  
+  #Validate top_tpa and top_per
+  if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
+    top_tpa <- 40
+  
+  if(length(top_per) != 1 || is.na(top_per) || top_per < 0 || top_per > 100 ) 
+    top_per <- 0
   
   #Get order of DBH values in descending order
   if(!sorted) 
     dbh_order <- order(-dbh)
   else
-    dbh_order <- dbh_order <- seq_along(dbh)
+    dbh_order <- seq_along(dbh)
   
-  #Get number of trees
-  ntree <- length(expf)
+  #Cast variables
+  dbh_order <- as.integer(dbh_order)
+  expf <- as.double(expf)
+  ht <- as.double(ht)
+  top_tpa <- as.double(top_tpa)
+  top_per <- as.double(top_per)
   
   #Call the top_ht subroutine
-  top_ht_ <- dotCall64::.C64(
-    .NAME = "top_ht",
-    SIGNATURE = c("integer", "double", "double", "double", "double",
-                  "integer", "double"),
-    sorted_idx = dbh_order,
-    expf = expf,
-    ht = ht,
-    top_tpa = top_tpa ,
-    top_per = top_per,
-    ntree = ntree,
-    top_ht_ = double(1),
-    INTENT = c("r", "r", "r", "r", "r",
-               "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$top_ht_
+  rtn <- .Call(C_top_ht, dbh_order, expf, ht, top_tpa, top_per)
   
-  return(top_ht_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1164,19 +1062,13 @@ top_ht_f = function(dbh,
 #' @param expf
 #' Numeric vector containing expansion factors.
 #' 
-#' @param no_ties
+#' @param ties
 #' Integer variable used to determine if dbh values with equivalent values get 
-#' the same BAL return. If this value is 1, then trees with equivalent DBH 
+#' the same BAL return. If this value is 0, then trees with equivalent DBH 
 #' values will have a different BAL (3 trees with 10 inch DBH will each have a 
-#' different BAL). If this value is 0, then trees with equivalent DBH values 
-#' will have the same BAL value (e.g. 3 trees with 10 inch DBH will all have the
-#' same BAL).
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
+#' different BAL). If this value is 1, then trees with equivalent DBH 
+#' values will have the same BAL value (e.g. 3 trees with 10 inch DBH will all 
+#' have the same BAL).
 #' 
 #' @param sorted
 #' Logical variable used to indicate if values in dbh are already in descending
@@ -1189,12 +1081,15 @@ top_ht_f = function(dbh,
 
 bal_f = function(dbh,
                  expf,
-                 no_ties = 1,
-                 naok = FALSE,
+                 ties = 0,
                  sorted = FALSE)
 {
-  #Check no_ties
-  if(!no_ties %in% c(0, 1)) no_ties <- 0
+
+  #Return if required variables are null, empty, or mismatched
+  if(null_vector(dbh, expf) || unequal_vector(dbh, expf)) return(0)
+  
+  #Check ties
+  if(length(ties) != 1L || !ties %in% c(0L, 1L)) ties <- 0L
   
   #Get order of DBH values in descending order
   if(!sorted)
@@ -1202,24 +1097,16 @@ bal_f = function(dbh,
   else
     dbh_order <- seq_along(dbh)
   
-  #Get number of trees
-  ntree <- length(expf)
+  #Cast variables
+  dbh <- as.double(dbh)
+  expf <- as.double(expf)
+  dbh_order <- as.integer(dbh_order)
+  ties <- as.integer(ties)
   
   #Call the bal subroutine
-  bal_ <- dotCall64::.C64(
-    .NAME = "bal",
-    SIGNATURE = c("double", "integer", "double", "integer", "integer", "double"),
-    dbh = dbh,
-    sorted_idx = dbh_order,
-    expf = expf,
-    no_ties = no_ties,
-    ntree = ntree,
-    bal_ = double(ntree),
-    INTENT = c("r", "r", "r", "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$bal_
+  rtn <- .Call(C_bal, dbh, dbh_order, expf, ties)
   
-  return(bal_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1250,19 +1137,19 @@ bal_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1271,12 +1158,6 @@ bal_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric average or weighted average of attribute.
@@ -1288,16 +1169,16 @@ mean_attr_f = function(attr,
                        dbh = NULL,
                        ht = NULL,
                        species = NULL,
-                       dbhmin = 0,
-                       dbhmax = 999,
-                       htmin = 0,
-                       htmax = 999,
-                       select_species = NULL,
-                       naok = FALSE)
+                       dmin = 0,
+                       dmax = 999,
+                       hmin = 0,
+                       hmax = 999,
+                       select_species = NULL)
 {
-  mean_attr_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(attr)) return(rtn)
   ntree <- length(attr)
   
   #Set weight if null
@@ -1314,30 +1195,27 @@ mean_attr_f = function(attr,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(attr, weight, dbh, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  attr <- as.double(attr)
+  weight <- as.double(weight)
+  dbh <- as.double(dbh)
+  ht <- as.double(ht)
   
   #Call the mean_attr subroutine
-  mean_attr_ <- dotCall64::.C64(
-    .NAME = "mean_attr",
-    SIGNATURE = c("double", "double", "double", "double", "integer", "double",
-                  "double", "double", "double", "integer", "double"),
-    attr = attr,
-    weight = weight,
-    dbh = dbh,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    mean_attr_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$mean_attr_
+  rtn <- .Call(C_mean_attr, attr, weight, dbh, ht, species_in, dmin, dmax, hmin,
+                 hmax)
   
-  return(mean_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1366,19 +1244,19 @@ mean_attr_f = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1387,12 +1265,6 @@ mean_attr_f = function(attr,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Numeric sum of attribute expanded to a per unit area
@@ -1405,17 +1277,16 @@ expand_attr_f = function(attr,
                          dbh = NULL,
                          ht = NULL,
                          species = NULL,
-                         dbhmin = 0,
-                         dbhmax = 999,
-                         htmin = 0,
-                         htmax = 999,
-                         select_species = NULL,
-                         naok = FALSE)
+                         dmin = 0,
+                         dmax = 999,
+                         hmin = 0,
+                         hmax = 999,
+                         select_species = NULL)
 {
+  rtn <- 0
   
-  expand_attr_ <- 0
-  
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(attr, expf)) return(rtn)
   ntree <- length(attr)
   
   #Set dbh if null
@@ -1428,30 +1299,27 @@ expand_attr_f = function(attr,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(attr, expf, dbh, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  attr <- as.double(attr)
+  expf <- as.double(expf)
+  dbh <- as.double(dbh)
+  ht <- as.double(ht)
   
   #Call the expand_attr subroutine
-  expand_attr_ <- dotCall64::.C64(
-    .NAME = "expand_attr",
-    SIGNATURE = c("double", "double", "double", "double", "integer", "double",
-                  "double", "double", "double", "integer", "double"),
-    attr = attr,
-    expf = expf,
-    dbh = dbh,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    expand_attr_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", "r",
-               "r", 'r', "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$expand_attr_
+  rtn <- .Call(C_expand_attr, attr, expf, dbh, ht, species_in, dmin, dmax, hmin,
+               hmax)
   
-  return(expand_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1471,19 +1339,19 @@ expand_attr_f = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1493,12 +1361,6 @@ expand_attr_f = function(attr,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
-#' 
 #' @return
 #' Numeric count of records.
 #' @export
@@ -1507,17 +1369,17 @@ expand_attr_f = function(attr,
 count_rec_f = function(dbh,
                        ht = NULL,
                        species = NULL,
-                       dbhmin = 0,
-                       dbhmax = 999,
-                       htmin = 0,
-                       htmax = 999,
-                       select_species = NULL,
-                       naok = FALSE)
+                       dmin = 0,
+                       dmax = 999,
+                       hmin = 0,
+                       hmax = 999,
+                       select_species = NULL)
 {
   
-  count_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(dbh)) return(rtn)
   ntree <- length(dbh)
   
   #Set ht if null
@@ -1527,28 +1389,25 @@ count_rec_f = function(dbh,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
   
-  #Call the count_attr subroutine
-  count_ <- dotCall64::.C64(
-    .NAME = "count_rec",
-    SIGNATURE = c("double", "double", "integer", "double", "double", "double",
-                  "double", "integer", "double"),
-    dbh = dbh,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    count_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", 'r',
-               "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$count_
+  #Return if input vectors are not same length
+  if(unequal_vector(dbh, ht, species_in)) return(rtn)
   
-  return(count_)
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  dbh <- as.double(dbh)
+  ht <- as.double(ht)
+  
+  #Call the count_rec subroutine
+  rtn <- .Call(C_count_rec, dbh, ht, species_in, dmin, dmax, hmin, hmax)
+  
+  
+  return(rtn)
 }
 
 ################################################################################
@@ -1571,19 +1430,19 @@ count_rec_f = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1592,12 +1451,6 @@ count_rec_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Minimum value of attribute.
@@ -1608,17 +1461,17 @@ min_attr_f = function(attr,
                       dbh = NULL,
                       ht = NULL,
                       species = NULL,
-                      dbhmin = 0,
-                      dbhmax = 999,
-                      htmin = 0,
-                      htmax = 999,
-                      select_species = NULL,
-                      naok = FALSE)
+                      dmin = 0,
+                      dmax = 999,
+                      hmin = 0,
+                      hmax = 999,
+                      select_species = NULL)
 {
   
-  min_attr_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(attr)) return(rtn)
   ntree <- length(attr)
   
   #Set dbh if null
@@ -1631,29 +1484,25 @@ min_attr_f = function(attr,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
+  
+  #Return if input vectors are not same length
+  if(unequal_vector(attr, dbh, ht, species_in)) return(rtn)
+  
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  attr <- as.double(attr)
+  dbh <- as.double(dbh)
+  ht <- as.double(ht)
   
   #Call the min_attr subroutine
-  min_attr_ <- dotCall64::.C64(
-    .NAME = "min_attr",
-    SIGNATURE = c("double", "double", "double", "integer", "double", "double",
-                  "double", "double", "integer", "double"),
-    attr = attr,
-    dbh = dbh,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    min_attr_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", 'r',
-               "r", "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$min_attr_
+  rtn <- .Call(C_min_attr, attr, dbh, ht, species_in, dmin, dmax, hmin, hmax)
   
-  return(min_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1676,19 +1525,19 @@ min_attr_f = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1697,12 +1546,6 @@ min_attr_f = function(attr,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
-#' @param naok
-#' Logical variable where if FALSE, an error will be thrown if input vectors 
-#' contain NA values. If TRUE, checks for NA values will not be done. Setting 
-#' this value to TRUE will speed up processing but can be risky if input vectors 
-#' are not vetted for NA values prior.
 #' 
 #' @return
 #' Maximum value of attribute.
@@ -1713,17 +1556,17 @@ max_attr_f = function(attr,
                       dbh = NULL,
                       ht = NULL,
                       species = NULL,
-                      dbhmin = 0,
-                      dbhmax = 999,
-                      htmin = 0,
-                      htmax = 999,
-                      select_species = NULL,
-                      naok = FALSE)
+                      dmin = 0,
+                      dmax = 999,
+                      hmin = 0,
+                      hmax = 999,
+                      select_species = NULL)
 {
   
-  max_attr_ <- 0
+  rtn <- 0
   
-  #Get number of trees
+  #Return if required variables are null
+  if(null_vector(attr)) return(rtn)
   ntree <- length(attr)
   
   #Set dbh if null
@@ -1736,28 +1579,24 @@ max_attr_f = function(attr,
   if(!is.null(select_species) && !is.null(species))
     species_in <- as.integer((species %in% select_species))
   else
-    species_in <- rep(1L, ntree)
+    species_in <- rep.int(1L, ntree)
   
-  #Call the max_attr subroutine
-  max_attr_ <- dotCall64::.C64(
-    .NAME = "max_attr",
-    SIGNATURE = c("double", "double", "double", "integer", "double", "double",
-                  "double", "double", "integer", "double"),
-    attr = attr,
-    dbh = dbh,
-    ht = ht,
-    species = species_in,
-    dbhmin = dbhmin[1],
-    dbhmax = dbhmax[1],
-    htmin = htmin[1],
-    htmax = htmax[1],
-    ntree = ntree,
-    max_attr_  = double(1),
-    INTENT = c("r", "r", "r", "r", "r", 'r',
-               "r", "r", "r", "rw"),
-    NAOK = naok,
-    PACKAGE = "fvstools")$max_attr_
+  #Return if input vectors are not same length
+  if(unequal_vector(attr, dbh, ht, species_in)) return(rtn)
   
-  return(max_attr_)
+  #Validate bounds and cast variables
+  dmin <- as.double(valid_bound(dmin, 0))
+  dmax <- as.double(valid_bound(dmax, 999))
+  hmin <- as.double(valid_bound(hmin, 0))
+  hmax <- as.double(valid_bound(hmax, 999))
+  
+  attr <- as.double(attr)
+  dbh <- as.double(dbh)
+  ht <- as.double(ht)
+  
+  #Call the min_attr subroutine
+  rtn <- .Call(C_max_attr, attr, dbh, ht, species_in, dmin, dmax, hmin, hmax)
+  
+  return(rtn)
 }
 

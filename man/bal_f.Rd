@@ -4,24 +4,19 @@
 \alias{bal_f}
 \title{bal_f}
 \usage{
-bal_f(dbh, expf, no_ties = 1, naok = FALSE, sorted = FALSE)
+bal_f(dbh, expf, ties = 0, sorted = FALSE)
 }
 \arguments{
 \item{dbh}{Numeric vector containing diameter values.}
 
 \item{expf}{Numeric vector containing expansion factors.}
 
-\item{no_ties}{Integer variable used to determine if dbh values with equivalent values get
-the same BAL return. If this value is 1, then trees with equivalent DBH
+\item{ties}{Integer variable used to determine if dbh values with equivalent values get
+the same BAL return. If this value is 0, then trees with equivalent DBH
 values will have a different BAL (3 trees with 10 inch DBH will each have a
-different BAL). If this value is 0, then trees with equivalent DBH values
-will have the same BAL value (e.g. 3 trees with 10 inch DBH will all have the
-same BAL).}
-
-\item{naok}{Logical variable where if FALSE, an error will be thrown if input vectors
-contain NA values. If TRUE, checks for NA values will not be done. Setting
-this value to TRUE will speed up processing but can be risky if input vectors
-are not vetted for NA values prior.}
+different BAL). If this value is 1, then trees with equivalent DBH
+values will have the same BAL value (e.g. 3 trees with 10 inch DBH will all
+have the same BAL).}
 
 \item{sorted}{Logical variable used to indicate if values in dbh are already in descending
 order.}

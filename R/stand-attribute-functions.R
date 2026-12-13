@@ -23,15 +23,15 @@
 # fvs_sum = tree %>%
 #   group_by(StandID, Year) %>%
 #   summarize(BA_ = ba(dbh = DBH, expf = TPA),
-#             BA_GE5 = ba(dbh = DBH, expf = TPA, dbhmin = 5),
+#             BA_GE5 = ba(dbh = DBH, expf = TPA, dmin = 5),
 #             BA_PINE = ba(dbh = DBH, expf = TPA, species = SpeciesFVS, 
-#             dbhmin = 5, select_species = c('PP', 'LP')))
+#             dmin = 5, select_species = c('PP', 'LP')))
 #
 #data.table example
 # fvs_sum = tree[, .(
 #   BA_ = ba(dbh = DBH, expf = TPA),
-#   BA_GE5 = ba(dbh = DBH, expf = TPA, dbhmin = 5),
-#   BA_PINE = ba(dbh = DBH, expf = TPA, species = SpeciesFVS, dbhmin = 5, 
+#   BA_GE5 = ba(dbh = DBH, expf = TPA, dmin = 5),
+#   BA_PINE = ba(dbh = DBH, expf = TPA, species = SpeciesFVS, dmin = 5, 
 #   select_species = c('PP', 'LP')),
 #   by = .(StandID, Year)]
 #
@@ -60,19 +60,19 @@
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -92,34 +92,22 @@ ba = function(dbh,
               expf,
               ht = NULL,
               species = NULL,
-              dbhmin = 0,
-              dbhmax = 999,
-              htmin = 0,
-              htmax = 999,
+              dmin = 0,
+              dmax = 999,
+              hmin = 0,
+              hmax = 999,
               select_species = NULL)
 {
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, select_species)
   
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
+  #Calculate BA over DBH, HT, and species
+  rtn <- sum((dbh * dbh * expf * f_con)[include], na.rm = TRUE)
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate BA over DBH, HT, and species
-  ba_ <- sum((dbh * dbh * expf * f_con)[include], na.rm = TRUE)
-  
-  # Capture bad values
-  if (is.na(ba_)) ba_ <- 0
-  
-  # Return BA
-  return(ba_)
+  return(rtn)
 }
 
 ################################################################################
@@ -143,19 +131,19 @@ ba = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -174,39 +162,23 @@ tpa = function(expf,
                dbh = NULL,
                ht = NULL,
                species = NULL,
-               dbhmin = 0,
-               dbhmax = 999,
-               htmin = 0,
-               htmax = 999,
+               dmin = 0,
+               dmax = 999,
+               hmin = 0,
+               hmax = 999,
                select_species = NULL)
 {
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Include all records unless a filter is provided
-  include <- TRUE
+  #Calculate TPA over DBH, HT, and species
+  rtn <- sum(expf[include], na.rm = TRUE)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
-  
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate TPA over DBH, HT, and species
-  tpa_ <- sum(expf[include], na.rm = TRUE)
-  
-  # Capture bad values
-  if (is.na(tpa_)) tpa_ <- 0
-  
-  # Return TPA
-  return(tpa_)
+  return(rtn)
 }
 
 ################################################################################
@@ -230,19 +202,19 @@ tpa = function(expf,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -261,38 +233,26 @@ qmd = function(dbh,
                expf,
                ht = NULL,
                species = NULL,
-               dbhmin = 0,
-               dbhmax = 999,
-               htmin = 0,
-               htmax = 999,
+               dmin = 0,
+               dmax = 999,
+               hmin = 0,
+               hmax = 999,
                select_species = NULL)
 {
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  qmd_ <- 0
-  
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
-  
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
-  
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate QMD over DBH, HT, and species
+  #Calculate QMD over DBH, HT, and species
+  rtn <- 0
   dbhsq <- sum((dbh * dbh * expf)[include], na.rm = TRUE)
   tpa_ <- sum(expf[include], na.rm = TRUE)
-  if (tpa_ > 0) qmd_ <- sqrt(dbhsq / tpa_)
+  if (tpa_ > 0) rtn <- sqrt(dbhsq / tpa_)
   
-  # Capture bad values
-  if (is.na(qmd_)) qmd_ <- 0
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Return QMD
-  return(qmd_)
+  return(rtn)
 }
 
 ################################################################################
@@ -316,19 +276,19 @@ qmd = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -348,37 +308,25 @@ gmd = function(dbh,
                expf,
                ht = NULL,
                species = NULL,
-               dbhmin = 0,
-               dbhmax = 999,
-               htmin = 0,
-               htmax = 999,
+               dmin = 0,
+               dmax = 999,
+               hmin = 0,
+               hmax = 999,
                select_species = NULL)
 {
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
+  #Calculate GMD over DBH, HT, and species
   gmd_ <- 0
-  
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
-  
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
-  
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate Reineke diameter over DBH, HT, and species
   gmd_sum <- sum((expf * dbh^r_slope)[include], na.rm = TRUE)
   tpa_ <- sum(expf[include], na.rm = TRUE)
   if (tpa_ > 0) gmd_ <- (gmd_sum / tpa_)^(1 / r_slope)
   
-  # Capture bad values
+  #Capture bad values
   if (is.na(gmd_)) gmd_ <- 0
   
-  # Return GMD
   return(gmd_)
 }
 
@@ -431,16 +379,15 @@ top_dia = function(dbh,
   #Initialize top_dia_
   top_dia_ <- 0
   
-  #Validate top_tpa
-  if(is.null(top_tpa) || top_tpa < 0) top_tpa <- 40
+  #Validate top_tpa and top_per
+  if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
+    top_tpa <- 40
   
-  #Validate top_per. Default to 20 if value is invalid.
-  if (top_per < 0 || top_per > 100) {
-    top_per <- 20
-  }
+  if(length(top_per) != 1 || is.na(top_per) || top_per < 0 || top_per > 100 ) 
+    top_per <- 0
   
   #Validate dia_type
-  if(!dia_type %in% c(1, 2, 3)) dia_type <- 1
+  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3)) dia_type <- 1
   
   #Calculate TPA for the entire stand
   tpa_ <- sum(expf, na.rm = TRUE)
@@ -456,7 +403,7 @@ top_dia = function(dbh,
     }
     
     # Constrain target top TPA to not exceed total stand TPA
-    if(top > tpa_) top <- tpa_
+    if(top >= tpa_) top <- tpa_
     
     #Sort data if needed
     if(!sorted)
@@ -536,19 +483,19 @@ top_dia = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -567,39 +514,28 @@ lorey_dia = function(dbh,
                      expf,
                      ht = NULL,
                      species = NULL,
-                     dbhmin = 0,
-                     dbhmax = 999,
-                     htmin = 0,
-                     htmax = 999,
+                     dmin = 0,
+                     dmax = 999,
+                     hmin = 0,
+                     hmax = 999,
                      select_species = NULL)
 {
-  lorey_dia_ <- 0
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
-  
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
-  
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate expanded tree basal area
+  #Calculate expanded tree basal area
   treeba <- dbh * dbh * expf * f_con
   
-  # Calculate Lorey diameter over DBH, HT, and species
+  #Calculate Lorey diameter over DBH, HT, and species
+  lorey_dia_ <- 0
   dbhsum <- sum((dbh * treeba)[include], na.rm = TRUE)
   ba_ <- sum(treeba[include], na.rm = TRUE)
   if (ba_ > 0) lorey_dia_ <- dbhsum / ba_
   
-  # Capture bad values
+  #Capture bad values
   if (is.na(lorey_dia_)) lorey_dia_ <- 0
   
-  # Return Lorey diameter
   return(lorey_dia_)
 }
 
@@ -633,7 +569,6 @@ rsdi = function(dbh,
   #Calculate rsdi
   rsdi <- tpa_ * (qmd_/10)^r_slope
   
-  #Return rsdi
   return(rsdi)
 }
 
@@ -663,19 +598,19 @@ rsdi = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -694,51 +629,37 @@ rsdi_stage = function(dbh,
                      expf,
                      ht = NULL,
                      species = NULL,
-                     dbhmin = 0,
-                     dbhmax = 999,
-                     htmin = 0,
-                     htmax = 999,
+                     dmin = 0,
+                     dmax = 999,
+                     hmin = 0,
+                     hmax = 999,
                      select_species = NULL)
 {
-  rsdi_ <- 0
+  rtn <- 0
   
-  # Calculate stand-level TPA and squared diameter sum
-  stand_tpa <- sum(expf)
-  dbhsq <- sum(dbh * dbh * expf)
+  #Calculate stand-level TPA and squared diameter sum
+  stand_tpa <- sum(expf, na.rm = TRUE)
+  dbhsq <- sum(dbh * dbh * expf, na.rm = TRUE)
   
-  # Do calculation if stand_tpa > 0
+  #Do calculation if stand_tpa > 0
   if (stand_tpa > 0)
   {
-    # Initialize a and b parameters
+    #Initialize a and b parameters
     a <- 10^(-r_slope) * (1 - (r_slope / 2)) * (dbhsq / stand_tpa)^(r_slope / 2)
-    
     b <- 10^(-r_slope) * (r_slope / 2) * (dbhsq / stand_tpa)^(r_slope / 2 - 1)
     
-    # Identify records to include by DBH
-    include <- dbh >= dbhmin & dbh < dbhmax
+    #Determine trees to include
+    include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                             select_species)
     
-    # Apply height filter if provided
-    if (!is.null(ht)) {
-      include <- include & (ht >= htmin & ht < htmax)
-    }
+    #Calculate RSDI over DBH, HT, and species
+    rtn <- sum((a * expf + b * dbh * dbh * expf)[include], na.rm = TRUE)
     
-    # Apply species filter if provided
-    if (!is.null(select_species) && !is.null(species)) {
-      include <- include & (species %in% select_species)
-    }
-    
-    # Calculate RSDI over DBH, HT, and species
-    rsdi_ <- sum(
-      (a * expf + b * dbh * dbh * expf)[include],
-      na.rm = TRUE
-    )
-    
-    # Capture bad values
-    if (is.na(rsdi_)) rsdi_ <- 0
+    #Capture bad values
+    if (is.na(rtn)) rtn <- 0
   }
   
-  # Return RSDI
-  return(rsdi_)
+  return(rtn)
 }
 
 ################################################################################
@@ -762,19 +683,19 @@ rsdi_stage = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. This 
 #' value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -793,33 +714,23 @@ zsdi = function(dbh,
                 expf,
                 ht = NULL,
                 species = NULL,
-                dbhmin = 0,
-                dbhmax = 999,
-                htmin = 0,
-                htmax = 999,
+                dmin = 0,
+                dmax = 999,
+                hmin = 0,
+                hmax = 999,
                 select_species = NULL)
 {
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Calculate ZSDI over DBH, HT, and species
+  rtn <- sum(((dbh / 10)^r_slope * expf)[include], na.rm = TRUE)
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Calculate ZSDI over DBH, HT, and species
-  zsdi_ <- sum(((dbh / 10)^r_slope * expf)[include], na.rm = TRUE)
-  
-  # Capture bad values
-  if (is.na(zsdi_)) zsdi_ <- 0
-  
-  # Return ZSDI
-  return(zsdi_)
+  return(rtn)
 }
 
 ################################################################################
@@ -847,19 +758,19 @@ zsdi = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. This 
 #' value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -879,43 +790,27 @@ cc = function(crwidth,
               dbh = NULL,
               ht = NULL,
               species = NULL,
-              dbhmin = 0,
-              dbhmax = 999,
-              htmin = 0,
-              htmax = 999,
+              dmin = 0,
+              dmax = 999,
+              hmin = 0,
+              hmax = 999,
               select_species = NULL)
 {
-  # Include all records unless a filter is provided
-  include <- TRUE
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
-  }
+  #Calculate CC over DBH, HT, and species
+  rtn <- sum((((crwidth / 2)^2) * (expf / 43560) * pi * 100)[include],
+             na.rm = TRUE)
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
+  #Correct for overlap
+  rtn <- correct_cc(rtn)
   
-  # Calculate CC over DBH, HT, and species
-  cc_ <- sum(
-    (((crwidth / 2)^2) * (expf / 43560) * pi * 100)[include],
-    na.rm = TRUE
-  )
-  
-  # Capture bad values
-  if (is.na(cc_)) cc_ <- 0
-  
-  # Correct for overlap
-  cc_ <- correct_cc(cc_)
-  
-  return(cc_)
+  return(rtn)
 }
 
 ################################################################################
@@ -963,11 +858,11 @@ correct_cc = function(cc = 0)
 #' @param expf
 #' Numeric vector containing expansion factors.
 #' 
-#' @param no_ties
+#' @param ties
 #' Logical variable used to determine if dbh values with equivalent values get 
-#' the same BAL return. If this value is TRUE, then trees with equivalent DBH 
+#' the same BAL return. If this value is FALSE, then trees with equivalent DBH 
 #' values will have a different BAL (3 trees with 10 inch DBH will each have a 
-#' different BAL). If this value is FALSE, then trees with equivalent DBH 
+#' different BAL). If this value is TRUE, then trees with equivalent DBH 
 #' values will have the same BAL value (e.g. 3 trees with 10 inch DBH will all 
 #' have the same BAL).
 #' 
@@ -982,33 +877,31 @@ correct_cc = function(cc = 0)
 
 bal = function(dbh,
                expf,
-               no_ties = TRUE,
+               ties = FALSE,
                sorted = FALSE)
 {
   
   #Get tree basal area
   tree_ba <- (dbh*dbh) * expf * f_con
   
-  #Identify initial order
-  dbh_order <- seq_along(dbh)
-  
   #Determine if sorting should be done
   if(!sorted)
   {
-    #Get indices of sorted DBH in descending order
+    #Get indices of sorted DBH in descending order and sort vectors
     dbh_order <- order(-dbh)
-    
-    #Sort vectors
     tree_ba <- tree_ba[dbh_order]
-    dbh <- dbh[dbh_order]
+    
+    if(ties){
+      dbh <- dbh[dbh_order]
+    }
   }
 
   #Don't handle ties.
-  if(no_ties)
+  if(!ties)
   {
     #Do a cumulative sum of basal area and then subtract ba of tree from each 
     #record.
-    bal <- cumsum(tree_ba) - tree_ba
+    rtn <- cumsum(tree_ba) - tree_ba
   }
   
   #Handle ties.
@@ -1018,13 +911,15 @@ bal = function(dbh,
     first_occurr_idx <- match(dbh, dbh)
       
     #Calculate bal
-    bal <- (cumsum(tree_ba) - tree_ba)[first_occurr_idx]
+    rtn <- (cumsum(tree_ba) - tree_ba)[first_occurr_idx]
   }
   
   #Reset order to match input
-  bal <- bal[match(seq_along(dbh_order), dbh_order)]
+  if(!sorted){
+    rtn[dbh_order] <- rtn
+  }
   
-  return(bal)
+  return(rtn)
 }
 
 ################################################################################
@@ -1037,30 +932,30 @@ bal = function(dbh,
 #' 
 #' @param dbh
 #' Numeric vector containing diameter values.
-#
-#' @param ht
-#' Numeric vector containing total tree height values.
 #' 
 #' @param expf
 #' Numeric vector containing expansion factors.
+#'
+#' @param ht
+#' Numeric vector containing total tree height values.
 #' 
 #' @param species
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1077,40 +972,33 @@ bal = function(dbh,
 
 #'@export
 lorey_ht = function(dbh,
-                    ht,
                     expf,
+                    ht,
                     species = NULL,
-                    dbhmin = 0,
-                    dbhmax = 999,
-                    htmin = 0,
-                    htmax = 999,
+                    dmin = 0,
+                    dmax = 999,
+                    hmin = 0,
+                    hmax = 999,
                     select_species = NULL)
 {
   
-  lorey_ht_ <- 0
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Identify records to include by DBH and height
-  include <- (dbh >= dbhmin & dbh < dbhmax) &
-    (ht >= htmin & ht < htmax)
-  
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate expanded tree basal area
+  #Calculate expanded tree basal area
   treeba <- dbh * dbh * expf * f_con
   
-  # Calculate Lorey height over DBH, HT, and species
+  #Calculate Lorey height over DBH, HT, and species
+  rtn <- 0
   htsum <- sum((ht * treeba)[include], na.rm = TRUE)
   ba_ <- sum(treeba[include], na.rm = TRUE)
-  if (ba_ > 0) lorey_ht_ <- htsum / ba_
+  if (ba_ > 0) rtn <- htsum / ba_
   
-  # Capture bad values
-  if (is.na(lorey_ht_)) lorey_ht_ <- 0
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Return Lorey height
-  return(lorey_ht_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1155,15 +1043,14 @@ top_ht = function(dbh,
                   top_per = 0,
                   sorted = FALSE)
 {
-  #Initialize top_ht_
-  top_ht_ <- 0
+  rtn <- 0
   
   #Validate top_tpa
-  if(is.null(top_tpa) || top_tpa < 0) top_tpa <- 40
+  if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0) top_tpa <- 40
   
-  #Validate top_per. Default to 20 if value is invalid.
-  if (top_per < 0 || top_per > 100) {
-    top_per <- 20
+  #Validate top_per. Default to 0  if value is invalid.
+  if (length(top_tpa) != 1 || is.na(top_per) || top_per < 0 || top_per > 100) {
+    top_per <- 0
   }
   
   #Calculate TPA for the entire stand
@@ -1180,7 +1067,7 @@ top_ht = function(dbh,
     }
     
     # Constrain target top TPA to not exceed total stand TPA
-    if(top > tpa_) top <- tpa_
+    if(top >= tpa_) top <- tpa_
     
     if(!sorted)
     {
@@ -1218,10 +1105,10 @@ top_ht = function(dbh,
     remainder_expf <- expf[top_exceed] - tpa_dif
     ht_sum <- ht_sum + (ht[top_exceed] * remainder_expf)
     
-    if(tpa_sum > 0) top_ht_ <- ht_sum / tpa_sum
+    if(tpa_sum > 0) rtn <- ht_sum / tpa_sum
   }
   
-  return(top_ht_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1251,19 +1138,19 @@ top_ht = function(dbh,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. 
 #' This value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1283,49 +1170,31 @@ mean_attr = function(attr,
                      dbh = NULL,
                      ht = NULL,
                      species = NULL,
-                     dbhmin = 0,
-                     dbhmax = 999,
-                     htmin = 0,
-                     htmax = 999,
+                     dmin = 0,
+                     dmax = 999,
+                     hmin = 0,
+                     hmax = 999,
                      select_species = NULL)
 {
-  # Get number of records
+  #Get number of records
   ntree <- length(attr)
   
-  # Assign weight of 1 if NULL or length differs from attr
+  #Assign weight of 1 if NULL or length differs from attr
   if (is.null(weight) || length(weight) != ntree) {
     weight <- rep(1.0, ntree)
   }
   
-  # Include all records unless a filter is provided
-  include <- TRUE
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
-  }
+  #Calculate mean
+  rtn <- weighted.mean(x = attr[include], w = weight[include], na.rm = TRUE)
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Calculate mean
-  mean_attr_ <- weighted.mean(
-    x = attr[include],
-    w = weight[include],
-    na.rm = TRUE
-  )
-  
-  # Capture bad values
-  if (is.na(mean_attr_)) mean_attr_ <- 0
-  
-  return(mean_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1354,19 +1223,19 @@ mean_attr = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1381,44 +1250,29 @@ mean_attr = function(attr,
 #' @export
 ################################################################################
 
-#'@export
 expand_attr = function(attr,
                        expf,
                        dbh = NULL,
                        ht = NULL,
                        species = NULL,
-                       dbhmin = 0,
-                       dbhmax = 999,
-                       htmin = 0,
-                       htmax = 999,
+                       dmin = 0,
+                       dmax = 999,
+                       hmin = 0,
+                       hmax = 999,
                        select_species = NULL)
 {
   
-  # Include all records unless a filter is provided
-  include <- TRUE
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
-  }
+  #Expand attr over DBH, HT, and species
+  rtn <- sum((attr * expf)[include], na.rm = TRUE)
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Expand attr over DBH, HT, and species
-  expand_attr_ <- sum((attr * expf)[include], na.rm = TRUE)
-  
-  # If expand_attr_ is NaN or NA, set to 0
-  if (is.na(expand_attr_)) expand_attr_ <- 0
-  
-  return(expand_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1441,19 +1295,19 @@ expand_attr = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1472,42 +1326,28 @@ min_attr = function(attr,
                     dbh = NULL,
                     ht = NULL,
                     species = NULL,
-                    dbhmin = 0,
-                    dbhmax = 999,
-                    htmin = 0,
-                    htmax = 999,
+                    dmin = 0,
+                    dmax = 999,
+                    hmin = 0,
+                    hmax = 999,
                     select_species = NULL)
 {
   
-  min_attr_ <- 0
+  rtn <- 0
   
-  # Include records with nonmissing attribute values
-  include <- !is.na(attr)
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
+  #Find minimum over DBH, HT, and species
+  if (any(!is.na(attr[include]))) {
+    rtn <- min(attr[include], na.rm = TRUE)
   }
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Find minimum over DBH, HT, and species
-  if (any(include, na.rm = TRUE)) {
-    min_attr_ <- min(attr[include], na.rm = TRUE)
-  }
-  
-  # Capture bad values
-  if (is.na(min_attr_)) min_attr_ <- 0
-  
-  return(min_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1530,19 +1370,19 @@ min_attr = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #' 
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #'
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1561,42 +1401,28 @@ max_attr = function(attr,
                     dbh = NULL,
                     ht = NULL,
                     species = NULL,
-                    dbhmin = 0,
-                    dbhmax = 999,
-                    htmin = 0,
-                    htmax = 999,
+                    dmin = 0,
+                    dmax = 999,
+                    hmin = 0,
+                    hmax = 999,
                     select_species = NULL)
 {
   
-  max_attr_ <- 0
+  rtn <- 0
   
-  # Include records with nonmissing attribute values
-  include <- !is.na(attr)
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply DBH filter if provided
-  if (!is.null(dbh)) {
-    include <- include & (dbh >= dbhmin & dbh < dbhmax)
+  #Find maximum over DBH, HT, and species
+  if (any(!is.na(attr[include]))) {
+    rtn <- max(attr[include], na.rm = TRUE)
   }
   
-  # Apply height filter if provided
-  if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
-  }
+  #Capture bad values
+  if (is.na(rtn)) rtn <- 0
   
-  # Apply species filter if provided
-  if (!is.null(select_species) && !is.null(species)) {
-    include <- include & (species %in% select_species)
-  }
-  
-  # Find maximum over DBH, HT, and species
-  if (any(include, na.rm = TRUE)) {
-    max_attr_ <- max(attr[include], na.rm = TRUE)
-  }
-  
-  # Capture bad values
-  if (is.na(max_attr_)) max_attr_ <- 0
-  
-  return(max_attr_)
+  return(rtn)
 }
 
 ################################################################################
@@ -1616,19 +1442,19 @@ max_attr = function(attr,
 #' Optional vector containing species codes. Will be used when select_species is
 #' not NULL.
 #'
-#' @param dbhmin
+#' @param dmin
 #' Numeric value corresponding to lower DBH bound to calculate attribute in. 
 #' This value is inclusive (>=).
 #' 
-#' @param dbhmax
+#' @param dmax
 #' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
-#' @param htmin
+#' @param hmin
 #' Numeric value corresponding to lower tree height bound to calculate attribute 
 #' in. This value is inclusive (>=).
 #' 
-#' @param htmax
+#' @param hmax
 #' Numeric value corresponding to upper tree height bound to calculate attribute 
 #' in. This value is exclusive (<).
 #' 
@@ -1646,27 +1472,99 @@ max_attr = function(attr,
 count_rec = function(dbh,
                      ht = NULL,
                      species = NULL,
-                     dbhmin = 0,
-                     dbhmax = 999,
-                     htmin = 0,
-                     htmax = 999,
+                     dmin = 0,
+                     dmax = 999,
+                     hmin = 0,
+                     hmax = 999,
                      select_species = NULL)
 {
-  # Identify records to include by DBH
-  include <- dbh >= dbhmin & dbh < dbhmax
+  #Determine trees to include
+  include <- include_trees(dbh, ht, species, dmin, dmax, hmin, hmax, 
+                           select_species)
   
-  # Apply height filter if provided
+  #Count records over DBH, HT, and species
+  rtn <- sum(include, na.rm = TRUE)
+  
+  return(rtn)
+}
+
+################################################################################
+#' include_trees
+#' @name  include_trees
+#' 
+#' @description 
+#' This is a helper function used to determined which trees to include in
+#' density and competition calculations
+#' 
+#' @param dbh
+#' Numeric vector containing diameter values.
+#' 
+#' @param ht
+#' Optional numeric vector containing total tree height values.
+#' 
+#' @param species
+#' Optional vector containing species codes. Will be used when select_species is
+#' not NULL.
+#'
+#' @param dmin
+#' Numeric value corresponding to lower DBH bound to calculate attribute in. 
+#' This value is inclusive (>=).
+#' 
+#' @param dmax
+#' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
+#' value is exclusive (<).
+#' 
+#' @param hmin
+#' Numeric value corresponding to lower tree height bound to calculate attribute 
+#' in. This value is inclusive (>=).
+#' 
+#' @param hmax
+#' Numeric value corresponding to upper tree height bound to calculate attribute 
+#' in. This value is exclusive (<).
+#' 
+#' @param select_species
+#' Optional vector containing species codes. This variable will be used to 
+#' select which species get included in calculation of attribute. If left as 
+#' NULL, attribute will be calculated using observations from across all 
+#' species.
+#' 
+#' @return
+#' Logical vector
+#' @noRd
+################################################################################
+
+include_trees <- function(dbh = NULL,
+                          ht = NULL,
+                          species = NULL,
+                          dmin = 0,
+                          dmax = 999,
+                          hmin = 0,
+                          hmax = 999,
+                          select_species = NULL)
+                  
+{
+  #Initialize include
+  include <- TRUE
+  
+  #Apply dbh filter if provided
+  if (!is.null(dbh)) {
+    dmin <- valid_bound(dmin, 0)
+    dmax <- valid_bound(dmax, 999)
+    include <- dbh >= dmin & dbh < dmax
+  }
+
+  #Apply height filter if provided
   if (!is.null(ht)) {
-    include <- include & (ht >= htmin & ht < htmax)
+    hmin <- valid_bound(hmin, 0)
+    hmax <- valid_bound(hmax, 999)
+    include <- include & (ht >= hmin & ht < hmax)
   }
   
-  # Apply species filter if provided
+  #Apply species filter if provided
   if (!is.null(select_species) && !is.null(species)) {
     include <- include & (species %in% select_species)
   }
   
-  # Count records over DBH, HT, and species
-  count_ <- sum(include, na.rm = TRUE)
-  
-  return(count_)
+  return(include)
 }
+

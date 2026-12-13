@@ -9,10 +9,10 @@ qmd(
   expf,
   ht = NULL,
   species = NULL,
-  dbhmin = 0,
-  dbhmax = 999,
-  htmin = 0,
-  htmax = 999,
+  dmin = 0,
+  dmax = 999,
+  hmin = 0,
+  hmax = 999,
   select_species = NULL
 )
 }
@@ -26,16 +26,16 @@ qmd(
 \item{species}{Optional vector containing species codes. Will be used when select_species is
 not NULL.}
 
-\item{dbhmin}{Numeric value corresponding to lower DBH bound to calculate attribute in.
+\item{dmin}{Numeric value corresponding to lower DBH bound to calculate attribute in.
 This value is inclusive (>=).}
 
-\item{dbhmax}{Numeric value corresponding to upper DBH bound to calculate attribute in.
+\item{dmax}{Numeric value corresponding to upper DBH bound to calculate attribute in.
 This value is exclusive (<).}
 
-\item{htmin}{Numeric value corresponding to lower tree height bound to calculate attribute
+\item{hmin}{Numeric value corresponding to lower tree height bound to calculate attribute
 in. This value is inclusive (>=).}
 
-\item{htmax}{Numeric value corresponding to upper tree height bound to calculate attribute
+\item{hmax}{Numeric value corresponding to upper tree height bound to calculate attribute
 in. This value is exclusive (<).}
 
 \item{select_species}{Optional vector containing species codes. This variable will be used to

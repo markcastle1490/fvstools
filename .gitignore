@@ -3,5 +3,7 @@
 .Rhistory
 *.exe
 data-raw/shaw_sdi.csv
-
-
+src/*.o
+src/*.so
+src/*.dll
+src/*.mod

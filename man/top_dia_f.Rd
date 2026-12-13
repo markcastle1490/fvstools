@@ -4,15 +4,7 @@
 \alias{top_dia_f}
 \title{top_dia_f}
 \usage{
-top_dia_f(
-  dbh,
-  expf,
-  top_tpa = 40,
-  top_per = 0,
-  dia_type = 1,
-  naok = FALSE,
-  sorted = FALSE
-)
+top_dia_f(dbh, expf, top_tpa = 40, top_per = 0, dia_type = 1, sorted = FALSE)
 }
 \arguments{
 \item{dbh}{Numeric vector containing diameter values.}
@@ -30,11 +22,6 @@ top_tpa argument.}
 1 = QMD
 2 = average diameter weighted by trees per acre
 3 = GMD (Reineke diameter)}
-
-\item{naok}{Logical variable where if FALSE, an error will be thrown if input vectors
-contain NA values. If TRUE, checks for NA values will not be done. Setting
-this value to TRUE will speed up processing but can be risky if input vectors
-are not vetted for NA values prior.}
 
 \item{sorted}{Logical variable used to indicate if values in dbh are already in descending
 order.}

@@ -9,12 +9,11 @@ tpa_f(
   dbh = NULL,
   ht = NULL,
   species = NULL,
-  dbhmin = 0,
-  dbhmax = 999,
-  htmin = 0,
-  htmax = 999,
-  select_species = NULL,
-  naok = FALSE
+  dmin = 0,
+  dmax = 999,
+  hmin = 0,
+  hmax = 999,
+  select_species = NULL
 )
 }
 \arguments{
@@ -27,27 +26,22 @@ tpa_f(
 \item{species}{Optional vector containing species codes. Will be used when select_species is
 not NULL.}
 
-\item{dbhmin}{Numeric value corresponding to lower DBH bound to calculate attribute in.
+\item{dmin}{Numeric value corresponding to lower DBH bound to calculate attribute in.
 This value is inclusive (>=).}
 
-\item{dbhmax}{Numeric value corresponding to upper DBH bound to calculate attribute in. This
+\item{dmax}{Numeric value corresponding to upper DBH bound to calculate attribute in. This
 value is exclusive (<).}
 
-\item{htmin}{Numeric value corresponding to lower tree height bound to calculate attribute
+\item{hmin}{Numeric value corresponding to lower tree height bound to calculate attribute
 in. This value is inclusive (>=).}
 
-\item{htmax}{Numeric value corresponding to upper tree height bound to calculate attribute
+\item{hmax}{Numeric value corresponding to upper tree height bound to calculate attribute
 in. This value is exclusive (<).}
 
 \item{select_species}{Optional vector containing species codes. This variable will be used to
 select which species get included in calculation of attribute. If left as
 NULL, attribute will be calculated using observations from across all
 species.}
-
-\item{naok}{Logical variable where if FALSE, an error will be thrown if input vectors
-contain NA values. If TRUE, checks for NA values will not be done. Setting
-this value to TRUE will speed up processing but can be risky if input vectors
-are not vetted for NA values prior.}
 }
 \value{
 Numeric trees per acre value
