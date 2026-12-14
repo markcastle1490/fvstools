@@ -18,8 +18,8 @@ different BAL). If this value is 1, then trees with equivalent DBH
 values will have the same BAL value (e.g. 3 trees with 10 inch DBH will all
 have the same BAL).}
 
-\item{sorted}{Logical variable used to indicate if values in dbh are already in descending
-order.}
+\item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
+in descending order.}
 }
 \value{
 Numeric vector containing BAL values

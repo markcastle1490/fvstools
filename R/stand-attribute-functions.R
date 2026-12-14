@@ -28,12 +28,12 @@
 #             dmin = 5, select_species = c('PP', 'LP')))
 #
 #data.table example
-# fvs_sum = tree[, .(
-#   BA_ = ba(dbh = DBH, expf = TPA),
-#   BA_GE5 = ba(dbh = DBH, expf = TPA, dmin = 5),
-#   BA_PINE = ba(dbh = DBH, expf = TPA, species = SpeciesFVS, dmin = 5, 
-#   select_species = c('PP', 'LP')),
-#   by = .(StandID, Year)]
+#fvs_sum <- tree[,
+#  .(BA_ = ba(dbh = DBH, expf = TPA),
+#    BA_GE5 = ba(dbh = DBH, expf = TPA, dmin = 5),
+#    BA_PINE = ba(dbh = DBH, expf = TPA, species = SpeciesFVS, dmin = 5,
+#                 select_species = c("PP", "LP"))),
+#  by = .(StandID, Year)]
 #
 #Tree is an input dataframe or data.table. StandID, Year, DBH, TPA, Ht, and 
 #SpeciesFVS are variables within the tree dataframe.
@@ -81,6 +81,20 @@
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric basal area per acre value
@@ -122,7 +136,7 @@ ba = function(dbh,
 #' Numeric vector containing expansion factors.
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #' 
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -152,6 +166,20 @@ ba = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric trees per acre value
@@ -223,6 +251,20 @@ tpa = function(expf,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric quadratic mean diameter value
@@ -270,7 +312,7 @@ qmd = function(dbh,
 #' Numeric vector containing expansion factors.
 #' 
 #' @param ht
-#' Vector containing total tree height values.
+#' Optioanl numeric vector containing total tree height values.
 #' 
 #' @param species
 #' Optional vector containing species codes. Will be used when select_species is
@@ -297,13 +339,26 @@ qmd = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric GMD value
 #' @export
 ################################################################################
 
-#'@export
 gmd = function(dbh,
                expf,
                ht = NULL,
@@ -350,9 +405,8 @@ gmd = function(dbh,
 #' calculation. Largest 20 TPA, Largest 40 TPA, etc.
 #' 
 #' @param top_per
-#' Numeric value corresponding to percentage of trees to include in the top 
-#' diameter calculation. If this value is greater than 0 then it will take 
-#' precedence over the value in top_tpa argument.
+#' Numeric value from 0 through 100 specifying the percentage of total trees 
+#' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #' 
 #' @param dia_type
 #' Integer value used to specify what type of diameter should be calculated. 
@@ -361,8 +415,30 @@ gmd = function(dbh,
 #' 3 = GMD (Reineke diameter)
 #' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
+#'
+#' @details
+#' The dbh and expf vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values must be finite, nonmissing,
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
+#' Trees are selected in descending order of diameter until the target
+#' trees per acre is reached. When top_per is greater than zero, the target
+#' is calculated as that percentage of total trees per acre; otherwise,
+#' top_tpa is used. The target is capped at total trees per acre.
+#'
+#' The cutoff tree contributes only the expansion weight needed to reach
+#' the target. The selected expansion weights are used to calculate
+#' quadratic mean diameter, arithmetic mean diameter, or generalized mean
+#' diameter, as specified by dia_type.
+#'
+#' When sorted is TRUE, dbh must be in descending order and expf must be
+#' arranged in the corresponding order. Otherwise, the function sorts
+#' both vectors internally.
+#'
+#' Returns zero when total expansion or the target is zero, including
+#' when both input vectors are empty.
 #' 
 #' @return
 #' Numeric top diameter value.
@@ -376,8 +452,8 @@ top_dia = function(dbh,
                    dia_type = 1,
                    sorted = FALSE)
 {
-  #Initialize top_dia_
-  top_dia_ <- 0
+  #Initialize rtn
+  rtn <- 0
   
   #Validate top_tpa and top_per
   if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
@@ -404,6 +480,7 @@ top_dia = function(dbh,
     
     # Constrain target top TPA to not exceed total stand TPA
     if(top >= tpa_) top <- tpa_
+    if (top <= 0) return(rtn)
     
     #Sort data if needed
     if(!sorted)
@@ -416,7 +493,7 @@ top_dia = function(dbh,
       expf <- expf[dbh_order]
     }
     
-    #Find the index where top is exceeded
+    #Find the first index where cumulative expansion reaches or exceeds top.
     top_exceed <- match(TRUE, cumsum(expf) >= top)
     
     #Fallback if the threshold is never reached (include all trees)
@@ -424,14 +501,14 @@ top_dia = function(dbh,
       top_exceed <- length(expf)
     }
     
-    #Sum expf up to this index
+    #Sum expansion through the cutoff tree
     tpa_sum <- sum(expf[1:top_exceed], na.rm = TRUE)
     
     #Calculate tpa_dif and adjust tpa_sum
     tpa_dif <- tpa_sum - top
-    tpa_sum <- tpa_sum - tpa_dif
+    tpa_sum <- top
     
-    # Isolate the exact scaled remainder weight for the boundary tree
+    #Remaining expansion weight needed from the cutoff tree.
     remainder_expf <- expf[top_exceed] - tpa_dif
     
     #Quadratic Mean Diameter (QMD)
@@ -439,7 +516,7 @@ top_dia = function(dbh,
       dbh_sum <- if(top_exceed > 1) 
         sum((dbh*dbh * expf)[1:(top_exceed - 1)], na.rm = TRUE) else 0
       dbh_sum <- dbh_sum + (dbh[top_exceed]^2 * remainder_expf)
-      if(tpa_sum > 0) top_dia_ <- sqrt(dbh_sum / tpa_sum)
+      if(tpa_sum > 0) rtn <- sqrt(dbh_sum / tpa_sum)
     } 
     
     #Arithmetic Mean Diameter (Weighted by TPA)
@@ -447,7 +524,7 @@ top_dia = function(dbh,
       dbh_sum <- if(top_exceed > 1) 
         sum((dbh * expf)[1:(top_exceed - 1)], na.rm = TRUE) else 0
       dbh_sum <- dbh_sum + (dbh[top_exceed] * remainder_expf)
-      if(tpa_sum > 0) top_dia_ <- dbh_sum / tpa_sum
+      if(tpa_sum > 0) rtn <- dbh_sum / tpa_sum
     } 
     
     #Reineke's Diameter (GMD)
@@ -455,11 +532,11 @@ top_dia = function(dbh,
       dbh_sum <- if(top_exceed > 1) 
         sum((dbh^r_slope * expf)[1:(top_exceed - 1)], na.rm = TRUE) else 0
       dbh_sum <- dbh_sum + (dbh[top_exceed]^r_slope * remainder_expf)
-      if(tpa_sum > 0) top_dia_ <- (dbh_sum / tpa_sum)^(1 / r_slope)
+      if(tpa_sum > 0) rtn <- (dbh_sum / tpa_sum)^(1 / r_slope)
     }
   }
   
-  return(top_dia_)
+  return(rtn)
 }
 
 ################################################################################
@@ -504,6 +581,20 @@ top_dia = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric basal area weighted (lorey) diameter value
@@ -619,6 +710,20 @@ rsdi = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric Reineke SDI calculated using stage formulation.
@@ -749,7 +854,7 @@ zsdi = function(dbh,
 #' Numeric vector containing expansion factors.
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #'
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -779,6 +884,20 @@ zsdi = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric percent canopy cover value
@@ -825,10 +944,10 @@ cc = function(crwidth,
 #' Research Station. 11 p.
 # 
 #' @param cc
-#' cc: Numeric uncorrected CC value
+#' Numeric vector containing uncorrected CC values
 #' 
 #' @return
-#' Numeric corrected canopy cover value
+#' Numeric vector contraining corrected canopy cover value
 #' @export
 ################################################################################
 
@@ -836,11 +955,11 @@ correct_cc = function(cc = 0)
 {
   cor_cc <- 0
   
-  if(!is.null(cc) && length(cc) > 0)
+  if(length(cc) > 0)
     cor_cc <- 100 * (1 - exp ( - 0.01* cc))
   
   #Capture bad values
-  if(is.na(cor_cc)) cor_cc <- 0
+  cor_cc[is.na(cor_cc)] <- 0
   
   return(cor_cc)
 }
@@ -867,8 +986,26 @@ correct_cc = function(cc = 0)
 #' have the same BAL).
 #' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
+#'
+#' @details
+#' The dbh and expf vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values must be finite, nonmissing,
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
+#' Calculations proceed in descending diameter order. When sorted is TRUE,
+#' dbh must already be in descending order and expf must be arranged in the
+#' corresponding order. Otherwise, the function sorts internally and
+#' restores the results to the original input order.
+#'
+#' When ties is FALSE, equal-diameter trees retain their input order and
+#' may receive different BAL values. When ties is TRUE, equal-diameter trees do
+#' not contribute to one another's BAL.
+#'
+#' A tree's own basal area is excluded from its BAL. Trees with zero
+#' expansion factors contribute no basal area but still receive BAL values
+#' based on their position or diameter, according to ties.
 #' 
 #' @return
 #' Numeric vector containing BAL values
@@ -964,6 +1101,20 @@ bal = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Numeric Lorey height value
@@ -1022,14 +1173,34 @@ lorey_ht = function(dbh,
 #' calculation. Top 20 TPA, top 40 TPA, etc.
 #' 
 #' @param top_per
-#' Numeric value corresponding to percentage of trees to include in the top 
-#' height calculation. Largest 20% of trees, largest 40% of trees etc. If this 
-#' value is greater than 0 then it will take precedence over the value in 
-#' top_tpa argument.
+#' Numeric value from 0 through 100 specifying the percentage of total trees 
+#' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
+#'
+#' @details
+#' The dbh and expf vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values must be finite, nonmissing,
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
+#' Trees are selected in descending order of diameter until the target
+#' trees per acre is reached. When top_per is greater than zero, the target
+#' is calculated as that percentage of total trees per acre; otherwise,
+#' top_tpa is used. The target is capped at total trees per acre.
+#'
+#' The cutoff tree contributes only the expansion weight needed to reach
+#' the target. The selected expansion weights are used to calculate
+#' quadratic mean diameter, arithmetic mean diameter, or generalized mean
+#' diameter, as specified by dia_type.
+#'
+#' When sorted is TRUE, dbh must be in descending order and expf must be
+#' arranged in the corresponding order. Otherwise, the function sorts
+#' both vectors internally.
+#'
+#' Returns zero when total expansion or the target is zero, including
+#' when both input vectors are empty.
 #' 
 #' @return
 #' Top height value.
@@ -1049,7 +1220,7 @@ top_ht = function(dbh,
   if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0) top_tpa <- 40
   
   #Validate top_per. Default to 0  if value is invalid.
-  if (length(top_tpa) != 1 || is.na(top_per) || top_per < 0 || top_per > 100) {
+  if (length(top_per) != 1 || is.na(top_per) || top_per < 0 || top_per > 100) {
     top_per <- 0
   }
   
@@ -1068,6 +1239,7 @@ top_ht = function(dbh,
     
     # Constrain target top TPA to not exceed total stand TPA
     if(top >= tpa_) top <- tpa_
+    if (top <= 0) return(rtn)
     
     if(!sorted)
     {
@@ -1079,7 +1251,7 @@ top_ht = function(dbh,
       ht <- ht[dbh_order]
     }
     
-    #Find the index where top is exceeded
+    #Find the first index where cumulative expansion reaches or exceeds top.
     top_exceed <- match(TRUE, cumsum(expf) >= top)
     
     #Fallback if the threshold is never reached (include all trees)
@@ -1087,14 +1259,14 @@ top_ht = function(dbh,
       top_exceed <- length(expf)
     }
     
-    #Sum expf up to this index
+    #Sum expf up through the cutoff
     tpa_sum <- sum(expf[1:top_exceed], na.rm = TRUE)
     
     #Calculate tpa_dif and adjust tpa_sum
     tpa_dif <- tpa_sum - top
-    tpa_sum <- tpa_sum - tpa_dif
+    tpa_sum <- top
     
-    #Handle situations where ht_sum may only include 1 tree
+    #Sum weighted heights before the cutoff tree.
     if (top_exceed > 1) {
       ht_sum <- sum((ht * expf)[1:(top_exceed - 1)], na.rm = TRUE)
     } else {
@@ -1129,7 +1301,7 @@ top_ht = function(dbh,
 #' argument is left as NULL, then the arithmetic average will be returned..
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #' 
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -1159,6 +1331,20 @@ top_ht = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Average or weighted average of attribute.
@@ -1214,7 +1400,7 @@ mean_attr = function(attr,
 #' Numeric vector containing expansion factors.
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #' 
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -1245,6 +1431,20 @@ mean_attr = function(attr,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
 #' @return
 #' Sum of attribute expanded to a per unit area
 #' @export
@@ -1286,7 +1486,7 @@ expand_attr = function(attr,
 #' Numeric vector containing numeric attribute
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #' 
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -1300,7 +1500,7 @@ expand_attr = function(attr,
 #' This value is inclusive (>=).
 #' 
 #' @param dmax
-#' Numeric value corresponding to upper DBH bound to calculate attribute in. This 
+#' Numeric value corresponding to upper DBH bounfd to calculate attribute in. This 
 #' value is exclusive (<).
 #' 
 #' @param hmin
@@ -1316,6 +1516,20 @@ expand_attr = function(attr,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Minimum value of attribute.
@@ -1361,7 +1575,7 @@ min_attr = function(attr,
 #' Numeric vector containing numeric attribute
 #' 
 #' @param dbh
-#' Numeric vector containing diameter values.
+#' Optional numeric vector containing diameter values.
 #' 
 #' @param ht
 #' Optional numeric vector containing total tree height values.
@@ -1391,6 +1605,20 @@ min_attr = function(attr,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
 #' 
 #' @return
 #' Maximum value of attribute.
@@ -1463,7 +1691,21 @@ max_attr = function(attr,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
-#' 
+#'
+#' @details
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If a filtering variable is NULL, its associated filtering arguments are
+#' ignored. For example, specifying hmin without supplying ht does not restrict 
+#' the calculation by height.
+#'
+#' All supplied tree-level vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
 #' @return
 #' Numeric count of records.
 #' @export

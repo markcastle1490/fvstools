@@ -190,7 +190,7 @@ fvs_keyfile <- function(keyfile,
   }
   
   #Validate vector lengths and types
-  if(unequal_vector(standid, standcn, invyear, stand_keys))
+  if(unequal_lengths(standid, standcn, invyear, stand_keys))
     stop("standid, standcn, invyear, and stand_keys must all be the same length.")
   
   if(!is.numeric(invyear))
@@ -604,7 +604,7 @@ time_keys <- function(invyear = NULL,
   time_keys_ <- ""
   
   #Perform checks on input vectors
-  if(null_vector(invyear, start_year, end_year, cycle_length) ||
+  if(empty_vector(invyear, start_year, end_year, cycle_length) ||
      na_vector(invyear, start_year, end_year, cycle_length) ||
      invalid_type(invyear, start_year, end_year, cycle_length, type = "numeric"))
      return(time_keys_)
@@ -632,7 +632,7 @@ time_keys <- function(invyear = NULL,
   }
   
   #Obtain years from start year to end year of simulation and cycle_at (if valid)
-  if(!null_vector(cycle_at) &&
+  if(!empty_vector(cycle_at) &&
      !na_vector(cycle_at) && 
      !invalid_type(cycle_at, type = "numeric"))
   {

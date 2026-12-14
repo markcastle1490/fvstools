@@ -16,13 +16,11 @@ top_ht_f(dbh, expf, ht, top_tpa = 40, top_per = 0, sorted = FALSE)
 \item{top_tpa}{Numeric value corresponding to TPA to include in top height calculation.
 Largest 20 TPA, largest 40 TPA etc.}
 
-\item{top_per}{Numeric value corresponding to percentage of trees to include in the top
-height calculation. Largest 20\% of 'trees, largest 40\% of trees etc. If this
-value is not null then it will take precedence over the value in top_tpa
-argument.}
+\item{top_per}{Numeric value from 0 through 100 specifying the percentage of total trees
+per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.}
 
-\item{sorted}{Logical variable used to indicate if values in dbh are already in descending
-order.}
+\item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
+in descending order.}
 }
 \value{
 Top height value.
@@ -30,4 +28,22 @@ Top height value.
 \description{
 This function is used to calculate top height for a specified percentage of
 trees in the stand or and explicit number of trees (trees per acre) value.
+}
+\details{
+The dbh ht, and expf vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values should be finite, nonmissing,
+and nonnegative. Input screening is the caller's responsibility.
+
+When sorted is TRUE, dbh must already be in descending order and expf
+must be arranged in the corresponding order. Otherwise, the wrapper
+constructs a descending-diameter ordering index. The input vectors
+and ordering index are passed to the native routine.
+
+Invalid dia_type values are reset to 1. A top_tpa argument with length
+other than one, a missing value, or a negative value is reset to 40.
+A top_per argument with length other than one, a missing value, or a
+value outside 0 through 100 is reset to zero.
+
+Returns zero if either required vector is NULL or empty, or if the
+required vectors have unequal lengths.
 }

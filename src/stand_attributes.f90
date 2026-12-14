@@ -663,18 +663,20 @@ real(c_double), intent(in) :: dbh(ntree), expf(ntree)
 real(c_double), intent(out) :: bal_arr(ntree)
 real(c_double) :: dbh_, expf_, temp_dbh, temp_bal, bal_sum, ba_tree
 integer(c_int) :: i, idx
+logical :: have_previous
 
 !Initialize variables
 bal_arr = 0.0_c_double
 bal_sum  = 0.0_c_double
 temp_bal = 0.0_c_double
-temp_dbh = 10000.0_c_double
+temp_dbh = 0.0_c_double
 ba_tree = 0.0_c_double
+have_previous = .false.
 
 !Branch to determine calculation method
 select case(ties)
 
-! Handle ties in DBH values (Trees with same DBH get same BAL)
+!Handle ties in DBH values (Trees with same DBH get same BAL)
 case(1) 
     do i = 1, ntree, 1
         idx = sorted_idx(i)
@@ -684,21 +686,25 @@ case(1)
             bal_arr(idx) = dbh_ + expf_
             cycle
         end if
+
+        !Calculate ba of tree
         ba_tree = dbh_*dbh_ * expf_ * f_con
 
-        if(dbh_ < temp_dbh) then
-            bal_arr(idx) = bal_sum
+        !For the first tree or a new diameter group, store the diameter
+        !and cumulative basal area of strictly larger trees.
+        if (.not. have_previous .or. dbh_ /= temp_dbh) then
             temp_dbh = dbh_
             temp_bal = bal_sum
-            bal_sum = bal_sum + ba_tree
-        else
-            ! DBH values are exactly equal. Share the previous tree's BAL.
-            bal_arr(idx) = temp_bal
-            bal_sum = bal_sum + ba_tree     
-        end if     
+            have_previous = .true.
+        end if
+
+        !All trees in this diameter group receive the same BAL.
+        bal_arr(idx) = temp_bal
+        bal_sum = bal_sum + ba_tree
+  
     end do    
 
-! Ignore ties (all trees get different BAL)
+!Ignore ties (all trees get different BAL)
 case default 
     do i = 1, ntree, 1
         idx = sorted_idx(i)

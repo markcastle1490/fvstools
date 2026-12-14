@@ -1,26 +1,27 @@
 ################################################################################
-#' null_vector
-#' @name null_vector
+#' empty_vector
+#' @name empty_vector
 #' 
 #' @description
-#' This function takes a set of vectors and checks if any are NULL.
+#' This function takes a set of vectors and checks if any are NULL or empty
 #' 
 #' @param ... 
 #' A set of vectors to be evaluated.
 #' 
-#' @return 
-#' A logical value: `TRUE` if any vector is NULL, `FALSE` otherwise.
+#' @return
+#' Logical scalar: TRUE if any supplied vector has length zero, including
+#' NULL; FALSE otherwise. Returns FALSE when no arguments are supplied.
 #' 
 #' @noRd
 ################################################################################
 
-null_vector <- function(...) {
+empty_vector <- function(...) {
   any(lengths(list(...)) == 0L)
 }
 
 ################################################################################
-#' unequal_vector
-#' @name unequal_vector
+#' unequal_lengths
+#' @name unequal_lengths
 #' @description
 #' 
 #' This function takes in a set of vectors and checks if they are the same 
@@ -38,7 +39,7 @@ null_vector <- function(...) {
 #' @noRd
 ################################################################################
 
-unequal_vector <- function(...) {
+unequal_lengths <- function(...) {
   vec_lengths <- lengths(list(...))
   if (length(vec_lengths) <= 1L) return(FALSE)
   else return(any(vec_lengths != vec_lengths[1L]))

@@ -24,7 +24,7 @@ mean_attr(
 expansion factor, tree basal area, or other user defined weight. If this
 argument is left as NULL, then the arithmetic average will be returned..}
 
-\item{dbh}{Numeric vector containing diameter values.}
+\item{dbh}{Optional numeric vector containing diameter values.}
 
 \item{ht}{Optional numeric vector containing total tree height values.}
 
@@ -56,4 +56,18 @@ This function is used to calculate the arithmetic or weighted mean (average)
 of an attribute. The weighted mean will only be calculated if weights are
 provided as an input argument. These mean values can be calculated within
 custom size ranges and for select species.
+}
+\details{
+Optional filtering variables need not be supplied. Diameter bounds are
+applied only when dbh is supplied, and height bounds are applied only when
+ht is supplied. Species filtering is applied only when both species and
+select_species are non-NULL.
+
+If a filtering variable is NULL, its associated filtering arguments are
+ignored. For example, specifying hmin without supplying ht does not restrict
+the calculation by height.
+
+All supplied tree-level vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values should be finite, nonmissing
+and nonnegative. Input screening is the caller's responsibility.
 }

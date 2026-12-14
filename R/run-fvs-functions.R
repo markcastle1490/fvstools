@@ -207,7 +207,7 @@ run_key_batch <- function(dll_path,
   }
   
   #Return null if keyfiles and variants are empty
-  if(null_vector(keyfiles, variants)) return((invisible(NULL)))
+  if(empty_vector(keyfiles, variants)) return((invisible(NULL)))
   
   #Stop if keyfiles and variants are not the same length
   if (length(keyfiles) != length(variants)) {

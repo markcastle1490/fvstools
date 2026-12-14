@@ -119,7 +119,7 @@ get_voleq <- function(spcd,
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
   #Check required core argument
-  if (null_vector(spcd)) {
+  if (empty_vector(spcd)) {
     stop("`spcd` must be a non-empty vector.", call. = FALSE)
   }
   
@@ -267,7 +267,7 @@ get_vbceq <- function(spcd = 999,
                       statecd = 0)
 { 
   #Check for NULL or empty inputs
-  if (null_vector(spcd, division, stdorgcd, statecd)) {
+  if (empty_vector(spcd, division, stdorgcd, statecd)) {
     stop("`spcd`, `division`, `stdorgcd`, and `statecd` must be non-empty vectors.",
          call. = FALSE)
   }
@@ -605,7 +605,7 @@ calc_nvb <- function(voleq,
   nvb_sym <- getNativeSymbolInfo("vollibnvb_r", PACKAGE = dll_pgm)
   
   #Check required arguments (length and type)
-  if (null_vector(voleq, spcd, dbh, ht) || unequal_vector(voleq, spcd, dbh, ht)) {
+  if (empty_vector(voleq, spcd, dbh, ht) || unequal_lengths(voleq, spcd, dbh, ht)) {
     stop("`voleq`, `spcd`, `dbh`, and `ht` must be vectors of equal length.",
          call. = FALSE)
   }
@@ -958,7 +958,7 @@ calc_dib <- function(voleq,
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
   # Check required core arguments (length and type)
-  if (null_vector(voleq, dbh, ht, stemht) || unequal_vector(voleq, dbh, ht, stemht)) {
+  if (empty_vector(voleq, dbh, ht, stemht) || unequal_lengths(voleq, dbh, ht, stemht)) {
     stop("`voleq`, `dbh`, `ht`, and `stemht` must be non-empty vectors of equal length.",
          call. = FALSE)
   }
@@ -1136,7 +1136,7 @@ calc_stemht <- function(voleq,
   dll_pgm <- get(".NVELLOADEDLIBRARY", envir = .GlobalEnv, inherits = FALSE)$pgm
   
   #Check required core arguments (length and type)
-  if (null_vector(voleq, dbh, ht, stemdib) || unequal_vector(voleq, dbh, ht, stemdib)) {
+  if (empty_vector(voleq, dbh, ht, stemdib) || unequal_lengths(voleq, dbh, ht, stemdib)) {
     stop("`voleq`, `dbh`, `ht`, and `stemdib` must be non-empty vectors of equal length.",
          call. = FALSE)
   }
@@ -1276,7 +1276,7 @@ get_ecoregion <- function(ecosubcd = "",
                           type = 1) {
   
   #Check for NULL or empty input
-  if (null_vector(ecosubcd)) {
+  if (empty_vector(ecosubcd)) {
     stop("`ecosubcd` must be a non-empty character vector.", call. = FALSE)
   }
   

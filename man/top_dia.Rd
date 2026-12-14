@@ -14,17 +14,16 @@ top_dia(dbh, expf, top_tpa = 40, top_per = 0, dia_type = 1, sorted = FALSE)
 \item{top_tpa}{Numeric value corresponding to amount of TPA to include in top diameter
 calculation. Largest 20 TPA, Largest 40 TPA, etc.}
 
-\item{top_per}{Numeric value corresponding to percentage of trees to include in the top
-diameter calculation. If this value is greater than 0 then it will take
-precedence over the value in top_tpa argument.}
+\item{top_per}{Numeric value from 0 through 100 specifying the percentage of total trees
+per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.}
 
 \item{dia_type}{Integer value used to specify what type of diameter should be calculated.
 1 = QMD
 2 = average diameter weighted by trees per acre
 3 = GMD (Reineke diameter)}
 
-\item{sorted}{Logical variable used to indicate if values in dbh are already in descending
-order.}
+\item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
+in descending order.}
 }
 \value{
 Numeric top diameter value.
@@ -34,4 +33,26 @@ This function is used to calculate QMD or average diameter weighted by TPA
 for the largest trees by DBH within a specified percentage of TPA or an
 explicit TPA value. This value is calculated from a set of input vectors
 containing diameter values and expansion factors.
+}
+\details{
+The dbh and expf vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values must be finite, nonmissing,
+and nonnegative. Input screening is the caller's responsibility.
+
+Trees are selected in descending order of diameter until the target
+trees per acre is reached. When top_per is greater than zero, the target
+is calculated as that percentage of total trees per acre; otherwise,
+top_tpa is used. The target is capped at total trees per acre.
+
+The cutoff tree contributes only the expansion weight needed to reach
+the target. The selected expansion weights are used to calculate
+quadratic mean diameter, arithmetic mean diameter, or generalized mean
+diameter, as specified by dia_type.
+
+When sorted is TRUE, dbh must be in descending order and expf must be
+arranged in the corresponding order. Otherwise, the function sorts
+both vectors internally.
+
+Returns zero when total expansion or the target is zero, including
+when both input vectors are empty.
 }

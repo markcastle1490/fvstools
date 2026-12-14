@@ -14,17 +14,16 @@ top_dia_f(dbh, expf, top_tpa = 40, top_per = 0, dia_type = 1, sorted = FALSE)
 \item{top_tpa}{Numeric value corresponding to amount of TPA to include in top QMD
 calculation. Largest 20 TPA, Largest 40 TPA, etc.}
 
-\item{top_per}{Numeric value corresponding to percentage of trees to include in the top QMD
-calculation. If this value is not null then it will supersede the value in
-top_tpa argument.}
+\item{top_per}{Numeric value from 0 through 100 specifying the percentage of total trees
+per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.}
 
 \item{dia_type}{Integer value used to specify what type of diameter should be calculated.
 1 = QMD
 2 = average diameter weighted by trees per acre
 3 = GMD (Reineke diameter)}
 
-\item{sorted}{Logical variable used to indicate if values in dbh are already in descending
-order.}
+\item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
+in descending order.}
 }
 \value{
 Numeric top diameter value.
@@ -34,4 +33,22 @@ This function is used to calculate QMD, GMD, or average diameter weighted by
 TPA for the largest trees by diameter within a specified percentage of TPA or
 an explicit TPA value. This value is calculated from a set of input vectors
 containing diameter values and expansion factors.
+}
+\details{
+The dbh and expf vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values should be finite, nonmissing,
+and nonnegative. Input screening is the caller's responsibility.
+
+When sorted is TRUE, dbh must already be in descending order and expf
+must be arranged in the corresponding order. Otherwise, the wrapper
+constructs a descending-diameter ordering index. The input vectors
+and ordering index are passed to the native routine.
+
+Invalid dia_type values are reset to 1. A top_tpa argument with length
+other than one, a missing value, or a negative value is reset to 40.
+A top_per argument with length other than one, a missing value, or a
+value outside 0 through 100 is reset to zero.
+
+Returns zero if either required vector is NULL or empty, or if the
+required vectors have unequal lengths.
 }

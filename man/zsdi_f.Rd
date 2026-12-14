@@ -51,3 +51,25 @@ This function calculates Zeide SDI using input vectors containing diameter and
 expansion factor values. This attribute can be calculated for user defined
 size ranges and for select species.
 }
+\details{
+Optional tree-level vectors need not be supplied. All supplied tree-level
+vectors must have equal lengths, with corresponding elements referring to the
+same tree.
+
+Optional filtering variables need not be supplied. Diameter bounds are
+applied only when dbh is supplied, and height bounds are applied only when
+ht is supplied. Species filtering is applied only when both species and
+select_species are non-NULL.
+
+If an optional filtering variable is NULL, its associated filtering
+arguments are ignored. For example, specifying hmin without supplying
+ht does not restrict the calculation by height.
+
+Supplied tree-level values must be nonmissing. Diameters, heights,
+and expansion factors must be finite and nonnegative. Input screening
+is the caller's responsibility.
+
+Returns zero if either required vector is NULL or empty, or if the
+vectors checked by the wrapper have unequal lengths. Species-vector
+length is checked only when species filtering is active.
+}

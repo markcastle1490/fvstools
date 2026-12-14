@@ -18,8 +18,8 @@ different BAL). If this value is TRUE, then trees with equivalent DBH
 values will have the same BAL value (e.g. 3 trees with 10 inch DBH will all
 have the same BAL).}
 
-\item{sorted}{Logical variable used to indicate if values in dbh are already in descending
-order.}
+\item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
+in descending order.}
 }
 \value{
 Numeric vector containing BAL values
@@ -27,4 +27,22 @@ Numeric vector containing BAL values
 \description{
 This function calculates basal area in trees larger than subject tree (BAL)
 from input vectors containing diameter and expansion factor values.
+}
+\details{
+The dbh and expf vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values must be finite, nonmissing,
+and nonnegative. Input screening is the caller's responsibility.
+
+Calculations proceed in descending diameter order. When sorted is TRUE,
+dbh must already be in descending order and expf must be arranged in the
+corresponding order. Otherwise, the function sorts internally and
+restores the results to the original input order.
+
+When ties is FALSE, equal-diameter trees retain their input order and
+may receive different BAL values. When ties is TRUE, equal-diameter trees do
+not contribute to one another's BAL.
+
+A tree's own basal area is excluded from its BAL. Trees with zero
+expansion factors contribute no basal area but still receive BAL values
+based on their position or diameter, according to ties.
 }

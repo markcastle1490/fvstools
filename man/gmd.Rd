@@ -21,7 +21,7 @@ gmd(
 
 \item{expf}{Numeric vector containing expansion factors.}
 
-\item{ht}{Vector containing total tree height values.}
+\item{ht}{Optioanl numeric vector containing total tree height values.}
 
 \item{species}{Optional vector containing species codes. Will be used when select_species is
 not NULL.}
@@ -50,4 +50,18 @@ Numeric GMD value
 This function calculates generalized mean diameter (Reineke diameter) given
 vectors containing diameter and expansion factors. This attribute can be
 calculated for user defined size ranges and for select species.
+}
+\details{
+Optional filtering variables need not be supplied. Diameter bounds are
+applied only when dbh is supplied, and height bounds are applied only when
+ht is supplied. Species filtering is applied only when both species and
+select_species are non-NULL.
+
+If a filtering variable is NULL, its associated filtering arguments are
+ignored. For example, specifying hmin without supplying ht does not restrict
+the calculation by height.
+
+All supplied tree-level vectors must have equal lengths, with corresponding
+elements referring to the same tree. Values should be finite, nonmissing
+and nonnegative. Input screening is the caller's responsibility.
 }

@@ -83,6 +83,28 @@
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric basal area per acre value
 #' @export
@@ -103,13 +125,17 @@ ba_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   
   #Get number of trees
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -118,7 +144,7 @@ ba_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -179,6 +205,28 @@ ba_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric trees per acre value
 #' @export
@@ -198,14 +246,22 @@ tpa_f = function(expf,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(expf)) return(rtn)
+  if(empty_vector(expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -214,7 +270,7 @@ tpa_f = function(expf,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -275,6 +331,28 @@ tpa_f = function(expf,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric quadratic mean diameter value
 #' @export
@@ -293,11 +371,15 @@ qmd_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -306,7 +388,7 @@ qmd_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -366,6 +448,28 @@ qmd_f = function(dbh,
 #' select which species get included in calculation of attribute. If left as 
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
+#' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
 #'
 #' @return
 #' Numeric GMD value
@@ -386,11 +490,15 @@ gmd_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -399,7 +507,7 @@ gmd_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -460,6 +568,28 @@ gmd_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric basal area weighted (lorey) diameter value
 #' @export
@@ -479,11 +609,15 @@ lorey_dia_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -492,7 +626,7 @@ lorey_dia_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -531,19 +665,36 @@ lorey_dia_f = function(dbh,
 #' calculation. Largest 20 TPA, Largest 40 TPA, etc.
 #
 #' @param top_per
-#' Numeric value corresponding to percentage of trees to include in the top QMD
-#' calculation. If this value is not null then it will supersede the value in 
-#' top_tpa argument. 
+#' Numeric value from 0 through 100 specifying the percentage of total trees 
+#' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #'
 #' @param dia_type
 #' Integer value used to specify what type of diameter should be calculated.
 #' 1 = QMD
 #' 2 = average diameter weighted by trees per acre
 #' 3 = GMD (Reineke diameter)
-#'
+#' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
+#' 
+#' @details
+#' The dbh and expf vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing,
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
+#' When sorted is TRUE, dbh must already be in descending order and expf
+#' must be arranged in the corresponding order. Otherwise, the wrapper
+#' constructs a descending-diameter ordering index. The input vectors
+#' and ordering index are passed to the native routine.
+#'
+#' Invalid dia_type values are reset to 1. A top_tpa argument with length
+#' other than one, a missing value, or a negative value is reset to 40.
+#' A top_per argument with length other than one, a missing value, or a
+#' value outside 0 through 100 is reset to zero.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' required vectors have unequal lengths.
 #'
 #' @return 
 #' Numeric top diameter value.
@@ -561,8 +712,7 @@ top_dia_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf) || unequal_vector(dbh, expf)) return(rtn)
-  ntree <- length(expf)
+  if(empty_vector(dbh, expf) || unequal_lengths(dbh, expf)) return(rtn)
   
   #Validate dia_type
   if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3)) dia_type <- 1
@@ -641,6 +791,28 @@ top_dia_f = function(dbh,
 #' select which species get included in calculation of attribute. This argument 
 #' will only be used if values are provided for species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric Reineke SDI calculated using stage formulation.
 #' @export
@@ -659,11 +831,15 @@ rsdi_stage_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -672,7 +848,7 @@ rsdi_stage_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -733,6 +909,28 @@ rsdi_stage_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric Zeide SDI value
 #' @export
@@ -752,11 +950,15 @@ zsdi_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, expf)) return(rtn)
+  if(empty_vector(dbh, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -765,7 +967,7 @@ zsdi_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -831,6 +1033,28 @@ zsdi_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric percent canopy cover value
 #' @export
@@ -851,14 +1075,22 @@ cc_f = function(crwidth,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(crwidth, expf)) return(rtn)
+  if(empty_vector(crwidth, expf)) return(rtn)
   ntree <- length(expf)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -867,7 +1099,7 @@ cc_f = function(crwidth,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(crwidth, expf, dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(crwidth, expf, dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -929,6 +1161,28 @@ cc_f = function(crwidth,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric Lorey height value
 #' @export
@@ -948,7 +1202,7 @@ lorey_ht_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, ht, expf)) return(rtn)
+  if(empty_vector(dbh, ht, expf)) return(rtn)
   ntree <- length(expf)
   
   #Get species to include in calculations
@@ -958,7 +1212,7 @@ lorey_ht_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, expf, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, expf, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -995,16 +1249,32 @@ lorey_ht_f = function(dbh,
 #' @param top_tpa
 #' Numeric value corresponding to TPA to include in top height calculation. 
 #' Largest 20 TPA, largest 40 TPA etc.
-#' 
+#'
 #' @param top_per
-#' Numeric value corresponding to percentage of trees to include in the top 
-#' height calculation. Largest 20% of 'trees, largest 40% of trees etc. If this 
-#' value is not null then it will take precedence over the value in top_tpa 
-#' argument.
+#' Numeric value from 0 through 100 specifying the percentage of total trees 
+#' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
+#' 
+#' @details
+#' The dbh ht, and expf vectors must have equal lengths, with corresponding
+#' elements referring to the same tree. Values should be finite, nonmissing,
+#' and nonnegative. Input screening is the caller's responsibility.
+#'
+#' When sorted is TRUE, dbh must already be in descending order and expf
+#' must be arranged in the corresponding order. Otherwise, the wrapper
+#' constructs a descending-diameter ordering index. The input vectors
+#' and ordering index are passed to the native routine.
+#'
+#' Invalid dia_type values are reset to 1. A top_tpa argument with length
+#' other than one, a missing value, or a negative value is reset to 40.
+#' A top_per argument with length other than one, a missing value, or a
+#' value outside 0 through 100 is reset to zero.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' required vectors have unequal lengths.
 #' 
 #' @return
 #' Top height value.
@@ -1021,7 +1291,7 @@ top_ht_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh, ht, expf) || unequal_vector(dbh, expf, ht)) return(rtn)
+  if(empty_vector(dbh, ht, expf) || unequal_lengths(dbh, expf, ht)) return(rtn)
   
   #Validate top_tpa and top_per
   if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
@@ -1071,8 +1341,8 @@ top_ht_f = function(dbh,
 #' have the same BAL).
 #' 
 #' @param sorted
-#' Logical variable used to indicate if values in dbh are already in descending
-#' order.
+#' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
+#' in descending order.
 #' 
 #' @return
 #' Numeric vector containing BAL values
@@ -1086,7 +1356,7 @@ bal_f = function(dbh,
 {
 
   #Return if required variables are null, empty, or mismatched
-  if(null_vector(dbh, expf) || unequal_vector(dbh, expf)) return(0)
+  if(empty_vector(dbh, expf) || unequal_lengths(dbh, expf)) return(0)
   
   #Check ties
   if(length(ties) != 1L || !ties %in% c(0L, 1L)) ties <- 0L
@@ -1159,6 +1429,28 @@ bal_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric average or weighted average of attribute.
 #' @export
@@ -1178,18 +1470,26 @@ mean_attr_f = function(attr,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(attr)) return(rtn)
+  if(empty_vector(attr)) return(rtn)
   ntree <- length(attr)
   
   #Set weight if null
   if(is.null(weight) || length(weight) != ntree) 
     weight <- rep(1.0, ntree)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -1198,7 +1498,7 @@ mean_attr_f = function(attr,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(attr, weight, dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(attr, weight, dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -1266,6 +1566,28 @@ mean_attr_f = function(attr,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric sum of attribute expanded to a per unit area
 #' @export
@@ -1286,14 +1608,22 @@ expand_attr_f = function(attr,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(attr, expf)) return(rtn)
+  if(empty_vector(attr, expf)) return(rtn)
   ntree <- length(attr)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -1302,7 +1632,7 @@ expand_attr_f = function(attr,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(attr, expf, dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(attr, expf, dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -1361,6 +1691,28 @@ expand_attr_f = function(attr,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Numeric count of records.
 #' @export
@@ -1379,11 +1731,15 @@ count_rec_f = function(dbh,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(dbh)) return(rtn)
+  if(empty_vector(dbh)) return(rtn)
   ntree <- length(dbh)
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -1392,7 +1748,7 @@ count_rec_f = function(dbh,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -1452,6 +1808,28 @@ count_rec_f = function(dbh,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Minimum value of attribute.
 #' @export
@@ -1471,14 +1849,22 @@ min_attr_f = function(attr,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(attr)) return(rtn)
+  if(empty_vector(attr)) return(rtn)
   ntree <- length(attr)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -1487,7 +1873,7 @@ min_attr_f = function(attr,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(attr, dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(attr, dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -1547,6 +1933,28 @@ min_attr_f = function(attr,
 #' NULL, attribute will be calculated using observations from across all 
 #' species.
 #' 
+#' @details
+#' Optional tree-level vectors need not be supplied. All supplied tree-level 
+#' vectors must have equal lengths, with corresponding elements referring to the
+#' same tree.
+#'
+#' Optional filtering variables need not be supplied. Diameter bounds are
+#' applied only when dbh is supplied, and height bounds are applied only when
+#' ht is supplied. Species filtering is applied only when both species and
+#' select_species are non-NULL.
+#'
+#' If an optional filtering variable is NULL, its associated filtering
+#' arguments are ignored. For example, specifying hmin without supplying
+#' ht does not restrict the calculation by height.
+#'
+#' Supplied tree-level values must be nonmissing. Diameters, heights,
+#' and expansion factors must be finite and nonnegative. Input screening
+#' is the caller's responsibility.
+#'
+#' Returns zero if either required vector is NULL or empty, or if the
+#' vectors checked by the wrapper have unequal lengths. Species-vector
+#' length is checked only when species filtering is active.
+#' 
 #' @return
 #' Maximum value of attribute.
 #' @export
@@ -1566,14 +1974,22 @@ max_attr_f = function(attr,
   rtn <- 0
   
   #Return if required variables are null
-  if(null_vector(attr)) return(rtn)
+  if(empty_vector(attr)) return(rtn)
   ntree <- length(attr)
   
-  #Set dbh if null
-  if(is.null(dbh)) dbh <- numeric(ntree)
+  #Disable dbh filtering when dbh is not supplied.
+  if (is.null(dbh)) {
+    dbh <- numeric(ntree)
+    dmin <- 0
+    dmax <- 999
+  }
   
-  #Set ht if null
-  if(is.null(ht)) ht <- numeric(ntree)
+  #Disable height filtering when height is not supplied.
+  if (is.null(ht)) {
+    ht <- numeric(ntree)
+    hmin <- 0
+    hmax <- 999
+  }
   
   #Get species to include in calculations
   if(!is.null(select_species) && !is.null(species))
@@ -1582,7 +1998,7 @@ max_attr_f = function(attr,
     species_in <- rep.int(1L, ntree)
   
   #Return if input vectors are not same length
-  if(unequal_vector(attr, dbh, ht, species_in)) return(rtn)
+  if(unequal_lengths(attr, dbh, ht, species_in)) return(rtn)
   
   #Validate bounds and cast variables
   dmin <- as.double(valid_bound(dmin, 0))
@@ -1594,7 +2010,7 @@ max_attr_f = function(attr,
   dbh <- as.double(dbh)
   ht <- as.double(ht)
   
-  #Call the min_attr subroutine
+  #Call the max_attr subroutine
   rtn <- .Call(C_max_attr, attr, dbh, ht, species_in, dmin, dmax, hmin, hmax)
   
   return(rtn)

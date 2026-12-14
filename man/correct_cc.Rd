@@ -7,10 +7,10 @@
 correct_cc(cc = 0)
 }
 \arguments{
-\item{cc}{cc: Numeric uncorrected CC value}
+\item{cc}{Numeric vector containing uncorrected CC values}
 }
 \value{
-Numeric corrected canopy cover value
+Numeric vector contraining corrected canopy cover value
 }
 \description{
 This function takes in an uncorrected percent canopy cover value and returns
