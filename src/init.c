@@ -202,23 +202,25 @@ SEXP C_lorey_ht(SEXP dbh_s, SEXP expf_s, SEXP ht_s, SEXP species_s,
 // --- Top Height ---
 
 // Forward declaration
-void top_ht_c(const int *sorted_idx, const double *expf, const double *ht,
-              const double *top_tpa, const double *top_per, const int *ntree,
-              double *top_ht_);
+void top_ht_c(const double *dbh, const int *sorted_idx, const double *expf, 
+              const double *ht, const double *top_tpa, const double *top_per, 
+              const int *ht_type, const int *ntree, double *top_ht_);
 
-// C wrapper for top_ht (5 arguments from R)
-SEXP C_top_ht(SEXP sorted_idx_s, SEXP expf_s, SEXP ht_s,
-              SEXP top_tpa_s, SEXP top_per_s) {
+// C wrapper for top_ht (7 arguments from R)
+SEXP C_top_ht(SEXP dbh_s, SEXP sorted_idx_s, SEXP expf_s, SEXP ht_s,
+              SEXP top_tpa_s, SEXP top_per_s, SEXP ht_type_s) {
   int ntree = LENGTH(expf_s);
 
+  const double *dbh     = REAL(dbh_s);
   const int *sorted_idx = INTEGER(sorted_idx_s);
   const double *expf    = REAL(expf_s);
   const double *ht      = REAL(ht_s);
   double top_tpa        = REAL(top_tpa_s)[0];
   double top_per        = REAL(top_per_s)[0];
+  int ht_type           = INTEGER(ht_type_s)[0];
   double top_ht_out     = 0.0;
 
-  top_ht_c(sorted_idx, expf, ht, &top_tpa, &top_per, &ntree, &top_ht_out);
+  top_ht_c(dbh, sorted_idx, expf, ht, &top_tpa, &top_per, &ht_type, &ntree, &top_ht_out);
 
   return ScalarReal(top_ht_out);
 }
@@ -382,7 +384,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"C_zsdi",        (DL_FUNC) &C_zsdi,        8},
   {"C_cc",          (DL_FUNC) &C_cc,          9},
   {"C_lorey_ht",    (DL_FUNC) &C_lorey_ht,    8},
-  {"C_top_ht",      (DL_FUNC) &C_top_ht,      5},
+  {"C_top_ht",      (DL_FUNC) &C_top_ht,      7},
   {"C_bal",         (DL_FUNC) &C_bal,         4},
   {"C_expand_attr", (DL_FUNC) &C_expand_attr, 9},
   {"C_mean_attr",   (DL_FUNC) &C_mean_attr,   9},

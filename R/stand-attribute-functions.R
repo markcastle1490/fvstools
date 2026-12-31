@@ -413,6 +413,7 @@ gmd = function(dbh,
 #' 1 = QMD 
 #' 2 = average diameter weighted by trees per acre 
 #' 3 = GMD (Reineke diameter)
+#' 4 = Lorey diameter
 #' 
 #' @param sorted
 #' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
@@ -463,7 +464,16 @@ top_dia = function(dbh,
     top_per <- 0
   
   #Validate dia_type
-  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3)) dia_type <- 1
+  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3, 4)) dia_type <- 1
+  
+  #Exlude NA values
+  valid <- !is.na(dbh) & !is.na(expf) & expf > 0
+  
+  if(!all(valid))
+  {
+    dbh <- dbh[valid]
+    expf <- expf[valid]
+  }
   
   #Calculate TPA for the entire stand
   tpa_ <- sum(expf, na.rm = TRUE)
@@ -528,11 +538,33 @@ top_dia = function(dbh,
     } 
     
     #Reineke's Diameter (GMD)
-    else {
+    else if (dia_type == 3){
       dbh_sum <- if(top_exceed > 1) 
         sum((dbh^r_slope * expf)[1:(top_exceed - 1)], na.rm = TRUE) else 0
       dbh_sum <- dbh_sum + (dbh[top_exceed]^r_slope * remainder_expf)
       if(tpa_sum > 0) rtn <- (dbh_sum / tpa_sum)^(1 / r_slope)
+    }
+    
+    #Lorey diameter
+    #f_con is omitted since it cancels out
+    else
+    {
+      dbh_sum <- 0
+      ba_sum <- 0
+      
+      if(top_exceed > 1) {
+         dbh_sum <- sum((dbh * dbh * dbh * expf)[1:(top_exceed - 1)], na.rm = TRUE)
+         ba_sum <- sum((dbh * dbh * expf)[1:(top_exceed - 1)], na.rm = TRUE)
+      }
+         
+      dbh_sum <- dbh_sum + (dbh[top_exceed] * 
+                            dbh[top_exceed] * 
+                            dbh[top_exceed] * 
+                            remainder_expf)
+      ba_sum <- ba_sum + (dbh[top_exceed] * 
+                          dbh[top_exceed] *
+                          remainder_expf)
+      if(ba_sum > 0) rtn <- dbh_sum / ba_sum
     }
   }
   
@@ -1176,6 +1208,12 @@ lorey_ht = function(dbh,
 #' Numeric value from 0 through 100 specifying the percentage of total trees 
 #' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #' 
+#' @param ht_type
+#' Integer value used to specify what type of height should be calculated. 
+#' Defaults to 1. 
+#' 1 = average height weighted by trees per acre 
+#' 2 = average height weighted by basal area per acre (lorey height)
+#' 
 #' @param sorted
 #' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
 #' in descending order.
@@ -1212,6 +1250,7 @@ top_ht = function(dbh,
                   ht,
                   top_tpa = 40,
                   top_per = 0,
+                  ht_type = 1,
                   sorted = FALSE)
 {
   rtn <- 0
@@ -1222,6 +1261,19 @@ top_ht = function(dbh,
   #Validate top_per. Default to 0  if value is invalid.
   if (length(top_per) != 1 || is.na(top_per) || top_per < 0 || top_per > 100) {
     top_per <- 0
+  }
+  
+  #Validate ht_type
+  if(length(ht_type) != 1 || !ht_type %in% c(1, 2)) ht_type <- 1
+  
+  #Exclude observations with NA values
+  valid <- !is.na(dbh) & !is.na(ht) & !is.na(expf) & expf > 0
+  
+  if(!all(valid))
+  {
+    dbh <- dbh[valid]
+    ht <- ht[valid]
+    expf <- expf[valid]
   }
   
   #Calculate TPA for the entire stand
@@ -1247,6 +1299,7 @@ top_ht = function(dbh,
       dbh_order <- order(-dbh)
       
       #Sort vectors
+      dbh <- dbh[dbh_order]
       expf <- expf[dbh_order]
       ht <- ht[dbh_order]
     }
@@ -1266,18 +1319,38 @@ top_ht = function(dbh,
     tpa_dif <- tpa_sum - top
     tpa_sum <- top
     
-    #Sum weighted heights before the cutoff tree.
-    if (top_exceed > 1) {
-      ht_sum <- sum((ht * expf)[1:(top_exceed - 1)], na.rm = TRUE)
-    } else {
-      ht_sum <- 0
-    }
-    
-    #Top height
+    #Remaining expansion weight needed from the cutoff tree.
     remainder_expf <- expf[top_exceed] - tpa_dif
-    ht_sum <- ht_sum + (ht[top_exceed] * remainder_expf)
     
-    if(tpa_sum > 0) rtn <- ht_sum / tpa_sum
+    #Average height weighted by tpa
+    if(ht_type == 1) {
+      ht_sum <- if(top_exceed > 1) 
+        sum((ht * expf)[1:(top_exceed - 1)], na.rm = TRUE) else 0
+      ht_sum <- ht_sum + (ht[top_exceed] * remainder_expf)
+      if(tpa_sum > 0) rtn <- ht_sum / tpa_sum
+    } 
+    
+    #Average height weighted by ba
+    else {
+      
+      ht_sum <- 0
+      ba_sum <- 0
+      
+      if(top_exceed > 1) {
+        ht_sum <- sum((ht * dbh * dbh * expf)[1:(top_exceed - 1)], 
+                      na.rm = TRUE)
+        
+        ba_sum <- sum((dbh * dbh * expf)[1:(top_exceed - 1)], 
+                      na.rm = TRUE)
+      }
+
+      ht_sum <- ht_sum + (ht[top_exceed] * dbh[top_exceed] * dbh[top_exceed] *
+                           remainder_expf)
+      
+      ba_sum <- ba_sum + (dbh[top_exceed] * dbh[top_exceed] * remainder_expf)
+      if(ba_sum > 0) rtn <- ht_sum / ba_sum
+    } 
+    
   }
   
   return(rtn)
@@ -1783,7 +1856,7 @@ include_trees <- function(dbh = NULL,
                           hmin = 0,
                           hmax = 999,
                           select_species = NULL)
-                  
+  
 {
   #Initialize include
   include <- TRUE
@@ -1792,14 +1865,14 @@ include_trees <- function(dbh = NULL,
   if (!is.null(dbh)) {
     dmin <- valid_bound(dmin, 0)
     dmax <- valid_bound(dmax, 999)
-    include <- dbh >= dmin & dbh < dmax
+    include <- !is.na(dbh) & dbh >= dmin & dbh < dmax
   }
-
+  
   #Apply height filter if provided
   if (!is.null(ht)) {
     hmin <- valid_bound(hmin, 0)
     hmax <- valid_bound(hmax, 999)
-    include <- include & (ht >= hmin & ht < hmax)
+    include <- include & !is.na(ht) & (ht >= hmin & ht < hmax)
   }
   
   #Apply species filter if provided
@@ -1809,4 +1882,3 @@ include_trees <- function(dbh = NULL,
   
   return(include)
 }
-

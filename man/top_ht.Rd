@@ -4,7 +4,7 @@
 \alias{top_ht}
 \title{top_ht}
 \usage{
-top_ht(dbh, expf, ht, top_tpa = 40, top_per = 0, sorted = FALSE)
+top_ht(dbh, expf, ht, top_tpa = 40, top_per = 0, ht_type = 1, sorted = FALSE)
 }
 \arguments{
 \item{dbh}{Numeric vector containing diameter values.}
@@ -18,6 +18,11 @@ calculation. Top 20 TPA, top 40 TPA, etc.}
 
 \item{top_per}{Numeric value from 0 through 100 specifying the percentage of total trees
 per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.}
+
+\item{ht_type}{Integer value used to specify what type of height should be calculated.
+Defaults to 1.
+1 = average height weighted by trees per acre
+2 = average height weighted by basal area per acre (lorey height)}
 
 \item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
 in descending order.}

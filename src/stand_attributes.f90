@@ -251,7 +251,7 @@ integer(c_int), intent(in) :: ntree, sorted_idx(ntree), dia_type
 real(c_double), intent(in) :: dbh(ntree), expf(ntree)
 real(c_double), intent(in) :: top_tpa, top_per
 real(c_double), intent(out) :: top_dia_
-real(c_double) :: dbh_, expf_, tpa_, top, tpa_sum, dbh_sum
+real(c_double) :: dbh_, expf_, tpa_, top, tpa_sum, dbh_sum, ba_sum
 real(c_double) :: expf_temp, top_tpa_, top_per_
 integer(c_int) :: i, idx
 logical :: top_exceed
@@ -261,6 +261,7 @@ top_dia_ = 0.0_c_double
 tpa_ = 0.0_c_double
 tpa_sum = 0.0_c_double
 dbh_sum = 0.0_c_double
+ba_sum = 0.0_c_double
 expf_temp = 0.0_c_double
 top_exceed = .false.
 top_tpa_ = top_tpa
@@ -315,8 +316,11 @@ if(tpa_ > 0.0_c_double) then
             dbh_sum = dbh_sum + dbh_*dbh_ * expf_temp
         case(2)
             dbh_sum = dbh_sum + dbh_ * expf_temp
-        case default 
+        case(3)
             dbh_sum = dbh_sum + dbh_**r_slope * expf_temp
+        case default
+            dbh_sum = dbh_sum + dbh_ * dbh_ * dbh_ * expf_temp
+            ba_sum = ba_sum + dbh_ * dbh_ * expf_temp
         end select
 
         !Break if top value has been exceeded
@@ -332,8 +336,10 @@ if(tpa_sum > 0.0_c_double) then
         top_dia_ = sqrt(dbh_sum / tpa_sum)
     case(2)
         top_dia_ = dbh_sum / tpa_sum
-    case default
+    case(3)
         top_dia_ = (dbh_sum / tpa_sum)**(1.0_c_double / r_slope)
+    case default
+        if(ba_sum > 0.0_c_double) top_dia_ = dbh_sum / ba_sum
     end select
 end if
 
@@ -570,18 +576,18 @@ end subroutine lorey_ht
 !user defined size ranges and for select species.
 !###############################################################################
 
-subroutine top_ht(sorted_idx, expf, ht, top_tpa, top_per, ntree, top_ht_) &
-     bind(c, name = "top_ht_c")
+subroutine top_ht(dbh, sorted_idx, expf, ht, top_tpa, top_per, ht_type, ntree, &
+    top_ht_) bind(c, name = "top_ht_c")
 use constants 
 implicit none
 
 !Arguments
-integer(c_int), intent(in) :: ntree, sorted_idx(ntree)
-real(c_double), intent(in) :: expf(ntree), ht(ntree)
+integer(c_int), intent(in) :: ntree, sorted_idx(ntree), ht_type
+real(c_double), intent(in) :: expf(ntree), ht(ntree), dbh(ntree)
 real(c_double), intent(in) :: top_tpa, top_per
 real(c_double), intent(out) :: top_ht_
-real(c_double) :: expf_, ht_, tpa_, top, tpa_sum, ht_sum, expf_temp
-real(c_double) :: top_tpa_, top_per_
+real(c_double) :: expf_, ht_, tpa_, top, tpa_sum, ht_sum, expf_temp, ba_sum
+real(c_double) :: top_tpa_, top_per_, dbh_
 integer(c_int) :: i, idx
 logical :: top_exceed
 
@@ -590,6 +596,7 @@ top_ht_ = 0.0_c_double
 tpa_ = 0.0_c_double
 tpa_sum = 0.0_c_double
 ht_sum = 0.0_c_double
+ba_sum = 0.0_c_double
 top_exceed = .false.
 top_tpa_ = top_tpa
 top_per_ = top_per
@@ -600,7 +607,8 @@ if (top_per_ < 0.0_c_double .or. top_per_ > 100.0_c_double) top_per_ = 0.0_c_dou
 
 !Calculate tpa of stand
 do i = 1, ntree, 1
-    if (ieee_is_nan(ht(i)) .or. ieee_is_nan(expf(i))) cycle
+    if (ieee_is_nan(ht(i)) .or. ieee_is_nan(expf(i)) .or. &
+    ieee_is_nan(dbh(i))) cycle
     tpa_ = tpa_ + expf(i)
 end do
 
@@ -623,8 +631,10 @@ if(tpa_ > 0.0_c_double) then
         idx = sorted_idx(i)
         expf_ = expf(idx)
         ht_ = ht(idx)
+        dbh_ = dbh(idx)
 
-        if (ieee_is_nan(expf_) .or. ieee_is_nan(ht_)) cycle
+        if (ieee_is_nan(expf_) .or. ieee_is_nan(ht_) .or. &
+        ieee_is_nan(dbh_)) cycle
 
         !Calculate how much TPA to take from this tree and update tpa_sum
         if (tpa_sum + expf_ >= top) then
@@ -637,14 +647,28 @@ if(tpa_ > 0.0_c_double) then
         end if
 
         !Update ht_sum
-        ht_sum = ht_sum + (ht_ * expf_temp)
+        select case(ht_type)
+        case(1)
+            ht_sum = ht_sum + (ht_ * expf_temp)
+        case default
+            ht_sum = ht_sum + (ht_ * dbh_ * dbh_ * expf_temp)
+            ba_sum = ba_sum + (dbh_ * dbh_ * expf_temp)
+        end select
 
         if (top_exceed) exit
 
     end do
 
     !Calculate top height if tpa_sum > 0
-    if(tpa_sum > 0.0_c_double) top_ht_ = ht_sum / tpa_sum
+    if(tpa_sum > 0.0_c_double) then
+        select case(ht_type)
+        case(1)
+            top_ht_ = ht_sum / tpa_sum
+        case default
+            if(ba_sum > 0.0_c_double) top_ht_ = ht_sum / ba_sum
+        end select
+    end if
+
 end if
 
 end subroutine top_ht

@@ -20,7 +20,8 @@ per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.}
 \item{dia_type}{Integer value used to specify what type of diameter should be calculated.
 1 = QMD
 2 = average diameter weighted by trees per acre
-3 = GMD (Reineke diameter)}
+3 = GMD (Reineke diameter)
+4 = average diameter weighted by basal area per acre (Lorey diameter)}
 
 \item{sorted}{Logical value where, if TRUE, inputs values in dbh arguments must be sorted
 in descending order.}

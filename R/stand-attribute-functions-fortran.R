@@ -673,6 +673,7 @@ lorey_dia_f = function(dbh,
 #' 1 = QMD
 #' 2 = average diameter weighted by trees per acre
 #' 3 = GMD (Reineke diameter)
+#' 4 = average diameter weighted by basal area per acre (Lorey diameter)
 #' 
 #' @param sorted
 #' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
@@ -715,7 +716,7 @@ top_dia_f = function(dbh,
   if(empty_vector(dbh, expf) || unequal_lengths(dbh, expf)) return(rtn)
   
   #Validate dia_type
-  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3)) dia_type <- 1
+  if(length(dia_type) != 1 || !dia_type %in% c(1, 2, 3, 4)) dia_type <- 1
   
   #Validate top_tpa and top_per
   if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
@@ -1254,6 +1255,11 @@ lorey_ht_f = function(dbh,
 #' Numeric value from 0 through 100 specifying the percentage of total trees 
 #' per acre to use. When greater than 0, overrides top_tpa. Defaults to 0.
 #' 
+#' @param ht_type
+#' Integer value used to specify what type of height should be calculated.
+#' 1 = average height weighted by trees per acre
+#' 2 = average height weighted by basal area per acre (Lorey height)
+#' 
 #' @param sorted
 #' Logical value where, if TRUE, inputs values in dbh arguments must be sorted 
 #' in descending order.
@@ -1286,12 +1292,16 @@ top_ht_f = function(dbh,
                     ht,
                     top_tpa = 40,
                     top_per = 0,
+                    ht_type = 1,
                     sorted = FALSE)
 {
   rtn <- 0
   
   #Return if required variables are null
   if(empty_vector(dbh, ht, expf) || unequal_lengths(dbh, expf, ht)) return(rtn)
+  
+  #Validate dia_type
+  if(length(ht_type) != 1 || !ht_type %in% c(1, 2)) ht_type <- 1
   
   #Validate top_tpa and top_per
   if(length(top_tpa) != 1 || is.na(top_tpa) || top_tpa < 0)
@@ -1308,13 +1318,15 @@ top_ht_f = function(dbh,
   
   #Cast variables
   dbh_order <- as.integer(dbh_order)
+  dbh <- as.double(dbh)
   expf <- as.double(expf)
   ht <- as.double(ht)
   top_tpa <- as.double(top_tpa)
   top_per <- as.double(top_per)
+  ht_type <- as.integer(ht_type)
   
   #Call the top_ht subroutine
-  rtn <- .Call(C_top_ht, dbh_order, expf, ht, top_tpa, top_per)
+  rtn <- .Call(C_top_ht, dbh, dbh_order, expf, ht, top_tpa, top_per, ht_type)
   
   return(rtn)
 }

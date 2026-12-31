@@ -165,7 +165,7 @@ all.equal(tree$PtBAL, tree$PtBAL_dplyr)
 nrow(tree[tree$PtBAL != tree$PtBAL_dplyr, ])
 
 #Dplyr with Fortran functions
-tree |>
+fvs_sum_f = tree |>
   group_by(CaseID, StandID, Year) |>
   summarize(BA_ = ba_f(dbh = DBH, expf = TPA),
             TPA_ = tpa_f(dbh = DBH, expf = TPA),
